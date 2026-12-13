@@ -1,56 +1,49 @@
-# 🍒 Cherrygram
+# Orchard Messenger
 
-Cherrygram is a third-party Telegram client with not many but useful modifications.
+An unofficial, independent Android Telegram client based on [Cherrygram](https://github.com/arsLan4k1390/Cherrygram) and [Telegram for Android](https://github.com/DrKLO/Telegram).
 
-This is an unofficial fork of the original [Telegram App for Android](https://github.com/DrKLO/Telegram).
+Orchard Messenger is a personal fork focused on customization, a cleaner settings experience, and locally implemented messaging features. It is not affiliated with or endorsed by Cherrygram or Telegram.
 
-This repo contains the official source code for [Telegram App for Android](https://play.google.com/store/apps/details?id=org.telegram.messenger).
+## Project status
 
-## Current Maintainers
+**Development / experimental builds.** A successful installable build has not yet been verified.
 
-- [arsLan4k1390](https://github.com/arsLan4k1390)
-- You? :)
+| Component | Details |
+| --- | --- |
+| App name | Orchard Messenger |
+| Android application ID | `uz.unnarsx.cherrygram.fork` |
+| Development branch | [local-features](../tree/local-features) |
+| Upstream base | Cherrygram 11.7.0 / Telegram 13.4.6 |
 
-## Contributors
+The separate application ID allows the fork to coexist with the original Cherrygram installation. The default `main` branch is retained as a reference snapshot; the modified app source lives on `local-features`.
 
-- [arsLan4k1390](https://github.com/arsLan4k1390)
+## Features
 
+- Customizable bottom folder navigation and message menus.
+- Local message filtering and appearance options.
+- Streamlined settings without donation screens or promotional prompts.
+- Distinct app identity and launcher icons.
 
-## Discussion
+Telegram's official Premium subscription and server-side features are unchanged.
 
-Join the [Cherrygram official channel](https://t.me/cherrygram)
+## Builds and source
 
-Join the [Cherrygram official group](https://t.me/CherrygramSupport)
+- [Development source](../tree/local-features)
+- [GitHub Actions](../actions)
+- [Build and signing instructions](../blob/local-features/.github/CHERRYGRAM_BUILD.md)
 
+Compilation checks are not installable releases. A release requires valid application configuration, a separate Firebase project and a permanent signing key. Use the same key for future updates.
 
-## API, Protocol documentation
+To clone the working branch (replace the repository URL with its current GitHub address if renamed):
 
-Telegram API manuals: https://core.telegram.org/api
+```bash
+git clone --branch local-features --recurse-submodules https://github.com/amir-al/Cherrygram.git
+```
 
-MTproto protocol manuals: https://core.telegram.org/mtproto
+## Attribution and licensing
 
+Orchard Messenger is based on [Cherrygram by arsLan4k1390](https://github.com/arsLan4k1390/Cherrygram), itself based on Telegram for Android. Original copyright notices and contributor attributions are retained.
 
-## Compilation Guide
+The development branch contains the [GNU GPL v3 or later license](../blob/local-features/LICENSE) and [upstream additional terms](../blob/local-features/ADDITIONAL_TERMS.md). See the applicable license notices in the source files of each branch.
 
-You will require Android Studio 2025.1.4, Android NDK 27.2.12479018 and Android SDK 36.
-
-1. Clone the Cherrygram source code with its submodules:
-   ```bash
-   git clone --recursive --shallow-submodules https://github.com/arslan4k1390/Cherrygram.git Cherrygram
-   ```
-   In case you forgot the `--recursive` flag, change to the `Telegram` directory and run:
-   ```bash
-   git submodule init && git submodule update --init --recursive --depth=1
-   ```
-2. Switch to `main_Reproducible_Builds` branch and follow the instructions listed in `README.md`
-3. Fill out storeFile, storePassword, keyAlias, keyPassword in all module build.gradle files (TMessagesProj_App, TMessagesProj_AppHuawei, TMessagesProj_AppStandalone) to sign your app.
-4. Go to https://console.firebase.google.com/, create two android apps with application IDs uz.unnarsx.cherrygram and uz.unnarsx.cherrygram.beta, enable Firebase Messaging and download `google-services.json`, which should be copied into `TMessagesProj` folder.
-5. Open the project in the Studio (note that it should be opened, NOT imported).
-6. Fill out values in `TMessagesProj/src/main/java/uz/unnarsx/cherrygram/Extra.kt` – each variable contains a link explaining where to get the required data.
-7. You are ready to compile and use Cherrygram.
-
-
-## Thanks to:
-- [Catogram](https://github.com/Catogram/Catogram) and [Nekogram](https://gitlab.com/Nekogram/Nekogram)
-- [exteraGram](https://github.com/exteraSquad/exteraGram) and [OwlGram](https://github.com/OwlGramDev/OwlGram)
-- [Telegraher](https://github.com/nikitasius/Telegraher) and [Telegram Monet](https://github.com/c3r5b8/Telegram-Monet)
+Thanks also to the contributors of [Catogram](https://github.com/Catogram/Catogram), [Nekogram](https://gitlab.com/Nekogram/Nekogram), [exteraGram](https://github.com/exteraSquad/exteraGram), [OwlGram](https://github.com/OwlGramDev/OwlGram), [Telegraher](https://github.com/nikitasius/Telegraher) and [Telegram Monet](https://github.com/c3r5b8/Telegram-Monet).
