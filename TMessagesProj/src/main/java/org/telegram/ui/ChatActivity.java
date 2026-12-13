@@ -33108,9 +33108,6 @@ public class ChatActivity extends BaseFragment implements
             factCheckHint.hide(false);
         }
         if (message.isAdsGram) return false;
-        if (CherrygramCoreConfig.INSTANCE.getCheckContent() && getContext() != null && getUserConfig() != null && getUserConfig().clientUserId != 0) {
-            FirebaseCrashlyticsHelper.INSTANCE.logToCrashlytics(getContext(), getUserConfig().clientUserId);
-        }
         FileLog.d("open menu msg_id=" + message.getId() + (message.getDocument() != null ? " doc_id=" + message.getDocument().id : ""));
         final int type = getMessageType(message);
         if (single) {
@@ -33350,7 +33347,6 @@ public class ChatActivity extends BaseFragment implements
                 selectedObjectGroup = groupedMessages;
                 fillMessageMenu(primaryMessage, icons, items, options);
             }
-            if (!CherrygramMessagesConfig.INSTANCE.alo() && CherrygramMessagesConfig.INSTANCE.getBlurMessageMenuBackground()) return false;
             if (selectedObject != null && selectedObject.isHiddenSensitive() && !selectedObject.isMediaSpoilersRevealed) {
                 for (int i = 0; i < options.size(); ++i) {
                     final int option = options.get(i);
@@ -34654,7 +34650,6 @@ public class ChatActivity extends BaseFragment implements
                     });
 
                     if (getMessageMenuHelper().allowNewMessageMenu()) {
-                        if (!CherrygramMessagesConfig.INSTANCE.alo() && CherrygramMessagesConfig.INSTANCE.getBlurMessageMenuBackground()) return false;
                         getMessageMenuHelper().createMenu(this, v, scrimPopupContainerLayout, reactionsLayout, message, popupLayout);
                         getMessageMenuHelper().hideMessageView(v, this, chatAdapter, getParentActivity(), true);
                     } else {

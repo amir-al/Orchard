@@ -3,7 +3,9 @@ Orchard Messenger is an unofficial modified fork of [Cherrygram](https://github.
 
 This is an unofficial fork of the original [Telegram App for Android](https://github.com/DrKLO/Telegram).
 
-This repo contains the official source code for [Telegram App for Android](https://play.google.com/store/apps/details?id=org.telegram.messenger).
+This repository is an experimental independent fork, not an official Telegram or Cherrygram repository.
+
+**Public source limitations:** The iOS-style and compact message menus, local message filtering, bottom folders and advanced CameraX code are not implemented in the published source. The public-build compatibility files allow compilation without claiming those features work. No installable APK has been verified.
 
 ## Current Maintainers
 

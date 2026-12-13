@@ -432,7 +432,6 @@ object DonatesManager {
 
     private fun canAccess(file: File): Boolean {
         val can = file.canRead() && file.canWrite()
-        if (!can) CherrygramCoreConfig.showNotifications = false
         return can
     }
 

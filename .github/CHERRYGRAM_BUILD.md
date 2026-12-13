@@ -43,3 +43,9 @@ The launcher name is Orchard Messenger, an unofficial fork based on [Cherrygram]
 ## Public native build compatibility
 
 The main upstream branch references unpublished native source directories (`jni/colorado` and `jni/security`). To build using the published source, this fork uses the upstream maintainer's matching public native files from [main_Reproducible_Builds, commit 8782f154](https://github.com/arsLan4k1390/Cherrygram/tree/8782f154836876fad2950ad4a818b2cfde5fad56): `jni/CMakeLists.txt`, `jni/jni.c` and `jni/TgNetWrapper.cpp`. These files omit the unpublished modules as the upstream public build does. No dummy native code or third-party replacement binaries are added. On future upstream updates, re-check the corresponding reproducible-build revision. This build differs from the official APK's private native implementation.
+
+## Public implementation limits and CI preflight
+
+The published reproducible source at upstream commit `8782f154836876fad2950ad4a818b2cfde5fad56` contains interface-only replacements for the alternate message menus, filters, bottom folders, advanced CameraX and main tabs preview. Orchard uses the maintainer's public compatibility files and matching callers, not the missing private code. The unavailable menu, filtering and bottom-folder controls explain this limitation; the regular Telegram camera remains available. Do not interpret the removed donation gates as implementations of these features. The public variants also omit the private remote command, account wipe and signature-dependent proxy manipulation paths. This is not a comprehensive security review.
+
+CI compiles the library's Kotlin and Java tasks before invoking full APK assembly, so managed-source errors can be diagnosed without spending time on the native build first. Gradle caching is enabled only for placeholder compile checks, not for builds using private configuration.

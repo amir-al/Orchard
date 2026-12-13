@@ -101,10 +101,7 @@ public class FoldersPreferencesEntry extends BaseCGPreferencesEntry {
                 .setChecked(CherrygramAppearanceConfig.INSTANCE.getFolderNameInHeader())
                 .slug("folderNameInHeader")
         );
-        items.add(SettingsHelper.asSwitchCG(foldersAtBottomRow, getString(R.string.AP_FoldersAtBottom))
-                .setChecked(CherrygramAppearanceConfig.INSTANCE.getFoldersAtBottom())
-                .slug("foldersAtBottom")
-        );
+        items.add(UItem.asShadow(getString(R.string.Orchard_PublicFoldersUnavailable)));
         items.add(UItem.asShadow(null));
 
         items.add(UItem.asHeader(getString(R.string.AppName)));
@@ -179,15 +176,6 @@ public class FoldersPreferencesEntry extends BaseCGPreferencesEntry {
         } else if (item.id == folderNameAppHeaderRow) {
             CherrygramAppearanceConfig.INSTANCE.setFolderNameInHeader(!CherrygramAppearanceConfig.INSTANCE.getFolderNameInHeader());
             SettingsHelper.updateCheckState(view, CherrygramAppearanceConfig.INSTANCE.getFolderNameInHeader());
-
-            if (parentLayout != null) parentLayout.rebuildAllFragmentViews(false, false);
-
-            getNotificationCenter().postNotificationName(NotificationCenter.dialogFiltersUpdated);
-        } else if (item.id == foldersAtBottomRow) {
-
-
-            CherrygramAppearanceConfig.INSTANCE.setFoldersAtBottom(!CherrygramAppearanceConfig.INSTANCE.getFoldersAtBottom());
-            SettingsHelper.updateCheckState(view, CherrygramAppearanceConfig.INSTANCE.getFoldersAtBottom());
 
             if (parentLayout != null) parentLayout.rebuildAllFragmentViews(false, false);
 

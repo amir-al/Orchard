@@ -272,7 +272,6 @@ import uz.unnarsx.cherrygram.core.configs.CherrygramCoreConfig;
 import uz.unnarsx.cherrygram.core.CGBiometricPrompt;
 import uz.unnarsx.cherrygram.core.configs.CherrygramFirebaseConfig;
 import uz.unnarsx.cherrygram.core.configs.CherrygramPrivacyConfig;
-import uz.unnarsx.cherrygram.core.helpers.CommandsListener;
 import uz.unnarsx.cherrygram.core.helpers.CGResourcesHelper;
 import uz.unnarsx.cherrygram.core.helpers.DeeplinkHelper;
 import uz.unnarsx.cherrygram.core.updater.UpdateHelper;
@@ -8676,7 +8675,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         } else if (currentConnectionState == ConnectionsManager.ConnectionStateUpdating) {
             title = "Updating";
             titleId = R.string.Updating;
-        } else if (currentConnectionState == ConnectionsManager.ConnectionStateConnectingToProxy && !CherrygramCoreConfig.INSTANCE.getCheckContent()) {
+        } else if (currentConnectionState == ConnectionsManager.ConnectionStateConnectingToProxy) {
             title = "ConnectingToProxyWithDots";
             titleId = R.string.ConnectingToProxyWithDots;
         } else if (currentConnectionState == ConnectionsManager.ConnectionStateConnecting) {
@@ -9757,7 +9756,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         Crashlytics.updateOOMReserve();
 
         CherrygramFirebaseConfig.INSTANCE.init();
-        CherrygramChatsConfig.INSTANCE.init();
         CherrygramCoreConfig.INSTANCE.init();
         CherrygramPrivacyConfig.INSTANCE.init();
         CameraXUtils.loadCameraXSizes();
@@ -9769,8 +9767,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                 CherrygramExtras.INSTANCE.checkChannelFollow(this, currentAccount);
             }
         }
-
-        if (CherrygramFirebaseConfig.INSTANCE.getAllow_CommandsListener()) CommandsListener.INSTANCE.register();
     }
 
     private TLRPC.TL_help_appUpdate pendingPasscodeAppUpdate;

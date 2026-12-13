@@ -58,75 +58,11 @@ public class MessageMenuPreferencesEntry extends BaseCGPreferencesEntry {
     @Override
     protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            items.add(UItem.asHeader(getString(R.string.AP_Header_Appearance)));
-            items.add(
-                    SettingsHelper.asSwitchCG
-                            (
-                                    enableNewMessageMenuRow,
-                                    getString(R.string.CP_BlurMessageMenu),
-                                    getString(R.string.CP_BlurMessageMenu_Desc)
-                            )
-                    .setChecked(CherrygramMessagesConfig.INSTANCE.getBlurMessageMenuBackground())
-                    .slug("iosMsgMenu")
-            );
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                items.add(SettingsHelper.asSwitchCG(useNativeBlurRow, getString(R.string.CP_MessageMenuNativeBlur), getString(R.string.CP_MessageMenuNativeBlur_Desc))
-                        .setChecked(CherrygramMessagesConfig.INSTANCE.getMsgMenuNativeBlur())
-                        .setEnabled(CherrygramMessagesConfig.INSTANCE.getBlurMessageMenuBackground())
-                        .slug("nativeBlur")
-                );
-            }
-            items.add(UItem.asShadow(null));
-            items.add(
-                    SettingsHelper.asSwitchCG
-                            (
-                                    openByLongPressRow,
-                                    getString(R.string.CG_MsgMenuOpenByLongPress),
-                                    getString(R.string.CG_MsgMenuOpenByLongPress_Desc)
-                            )
-                    .setChecked(CherrygramMessagesConfig.INSTANCE.getMsgMenuOpenByLongPress())
-                    .setEnabled(CherrygramMessagesConfig.INSTANCE.getBlurMessageMenuBackground())
-                    .slug("openByLongPress")
-            );
-            items.add(
-                    SettingsHelper.asSwitchCG
-                            (
-                                    showWholeAlbumRow,
-                                    getString(R.string.CG_MsgMenuShowWholeAlbum),
-                                    getString(R.string.CG_MsgMenuShowWholeAlbum_Desc)
-                            )
-                    .setChecked(CherrygramMessagesConfig.INSTANCE.getMsgMenuShowWholeAlbum())
-                    .setEnabled(CherrygramMessagesConfig.INSTANCE.getBlurMessageMenuBackground())
-                    .slug("showWholeAlbum")
-            );
-            items.add(SettingsHelper.asSwitchCG(rememberKeyboardStateRow, getString(R.string.CP_RememberKeyboardState))
-                    .setChecked(CherrygramMessagesConfig.INSTANCE.getRememberKeyboardState())
-                    .setEnabled(CherrygramMessagesConfig.INSTANCE.getBlurMessageMenuBackground())
-                    .slug("rememberKbdState")
-            );
-            /*if (CherrygramCoreConfig.isDevBuild()) {
-                items.add(SettingsHelper.asSwitchCG(fixAnimationDurationRow, "Fix animation duration")
-                        .setChecked(CherrygramMessagesConfig.INSTANCE.getFixMsgMenuAnimation())
-                        .setEnabled(CherrygramMessagesConfig.INSTANCE.getBlurMessageMenuBackground())
-                );
-            }*/
-            items.add(UItem.asShadow(null));
-        }
+        items.add(UItem.asShadow(getString(R.string.Orchard_PublicMenuUnavailable)));
 
         items.add(UItem.asHeader(getString(R.string.LocalMiscellaneousCache)));
         items.add(UItem.asButton(messageMenuItemsRow, R.drawable.msg_list, getString(R.string.CP_MessageMenuItems))
                 .slug("menuItems")
-        );
-        items.add(
-                SettingsHelper.asSwitchCG
-                        (
-                            messageMenuItemsCompactViewRow,
-                            getString(R.string.CP_MessageMenuCompactLayout),
-                            getString(R.string.CP_MessageMenuCompactLayout_Desc) + "\n\n" + getString(R.string.CP_MessageMenuCompactLayout_Dot)
-                        )
-                .setChecked(CherrygramMessagesConfig.INSTANCE.getMsgMenuItemsCompactView())
-                .slug("compactMsgMenu")
         );
         items.add(UItem.asShadow(null));
     }
@@ -139,31 +75,8 @@ public class MessageMenuPreferencesEntry extends BaseCGPreferencesEntry {
         }
 
 
-        if (item.id == enableNewMessageMenuRow) {
-            CherrygramMessagesConfig.INSTANCE.setBlurMessageMenuBackground(!CherrygramMessagesConfig.INSTANCE.getBlurMessageMenuBackground());
-            SettingsHelper.updateCheckState(view, CherrygramMessagesConfig.INSTANCE.getBlurMessageMenuBackground());
-
-            updateRows(true);
-        } else if (item.id == useNativeBlurRow) {
-            CherrygramMessagesConfig.INSTANCE.setMsgMenuNativeBlur(!CherrygramMessagesConfig.INSTANCE.getMsgMenuNativeBlur());
-            SettingsHelper.updateCheckState(view, CherrygramMessagesConfig.INSTANCE.getMsgMenuNativeBlur());
-        } else if (item.id == openByLongPressRow) {
-            CherrygramMessagesConfig.INSTANCE.setMsgMenuOpenByLongPress(!CherrygramMessagesConfig.INSTANCE.getMsgMenuOpenByLongPress());
-            SettingsHelper.updateCheckState(view, CherrygramMessagesConfig.INSTANCE.getMsgMenuOpenByLongPress());
-        } else if (item.id == showWholeAlbumRow) {
-            CherrygramMessagesConfig.INSTANCE.setMsgMenuShowWholeAlbum(!CherrygramMessagesConfig.INSTANCE.getMsgMenuShowWholeAlbum());
-            SettingsHelper.updateCheckState(view, CherrygramMessagesConfig.INSTANCE.getMsgMenuShowWholeAlbum());
-        } else if (item.id == rememberKeyboardStateRow) {
-            CherrygramMessagesConfig.INSTANCE.setRememberKeyboardState(!CherrygramMessagesConfig.INSTANCE.getRememberKeyboardState());
-            SettingsHelper.updateCheckState(view, CherrygramMessagesConfig.INSTANCE.getRememberKeyboardState());
-        } else if (item.id == fixAnimationDurationRow) {
-            CherrygramMessagesConfig.INSTANCE.setFixMsgMenuAnimation(!CherrygramMessagesConfig.INSTANCE.getFixMsgMenuAnimation());
-            SettingsHelper.updateCheckState(view, CherrygramMessagesConfig.INSTANCE.getFixMsgMenuAnimation());
-        } else if (item.id == messageMenuItemsRow) {
+        if (item.id == messageMenuItemsRow) {
             CGMessageMenuInjector.INSTANCE.showMessageMenuItemsConfigurator(this);
-        } else if (item.id == messageMenuItemsCompactViewRow) {
-            CherrygramMessagesConfig.INSTANCE.setMsgMenuItemsCompactView(!CherrygramMessagesConfig.INSTANCE.getMsgMenuItemsCompactView());
-            SettingsHelper.updateCheckState(view, CherrygramMessagesConfig.INSTANCE.getMsgMenuItemsCompactView());
         }
     }
 

@@ -104,9 +104,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: false
-          cache-disabled: true
+          cache-disabled: ${{ steps.config.outputs.release == 'true' }}
 
-      - name: Assemble standalone release APKs
+      - name: Resolve build version
         env:
           REQUESTED_VERSION: ${{ inputs.version_code }}
         shell: bash
@@ -119,7 +119,19 @@ jobs:
             echo "::error::Version code cannot be lower than the upstream version."
             exit 1
           fi
-          bash ./gradlew --no-daemon --max-workers=2 :TMessagesProj_AppStandalone:assembleAfatStandalone -PAPP_PACKAGE="$CHERRYGRAM_PACKAGE" -PAPP_VERSION_CODE="$version" -x :TMessagesProj_AppStandalone:sendApk --stacktrace
+          echo "ORCHARD_VERSION_CODE=$version" >> "$GITHUB_ENV"
+
+      - name: Compile Kotlin and Java before native assembly
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash ./gradlew --no-daemon --no-parallel --max-workers=2 --console=plain :TMessagesProj:compileStandaloneKotlin :TMessagesProj:compileStandaloneJavaWithJavac -PAPP_PACKAGE="$CHERRYGRAM_PACKAGE" -PAPP_VERSION_CODE="$ORCHARD_VERSION_CODE" --stacktrace
+
+      - name: Assemble standalone release APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash ./gradlew --no-daemon --max-workers=2 --console=plain :TMessagesProj_AppStandalone:assembleAfatStandalone -PAPP_PACKAGE="$CHERRYGRAM_PACKAGE" -PAPP_VERSION_CODE="$ORCHARD_VERSION_CODE" -x :TMessagesProj_AppStandalone:sendApk --stacktrace
 
       - name: Verify package and signing
         shell: bash

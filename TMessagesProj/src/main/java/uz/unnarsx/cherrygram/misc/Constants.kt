@@ -44,7 +44,7 @@ object Constants {
     var CG_OFFTOPIC_CHAT_USERNAME = "CherrygramOfftopic"
 
     @JvmField
-    var UPDATE_APP_URL = "https://github.com/amir-al/Cherrygram/actions"
+    var UPDATE_APP_URL = "https://github.com/amir-al/Orchard/actions"
 
     @JvmField
     var CG_WEB_SITE_URL = "https://arslan4k1390.github.io/cherrygram/"

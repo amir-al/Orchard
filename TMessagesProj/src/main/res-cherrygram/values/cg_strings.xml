@@ -601,4 +601,7 @@
     <!--Alternative Support-->
     <!--Cherrygram screens-->
 
+    <string name="Orchard_PublicMenuUnavailable">The alternate iOS-style and compact message menus are not implemented in the published source. The standard message menu and its item customization remain available.</string>
+    <string name="Orchard_PublicFoldersUnavailable">Bottom folder navigation is not implemented in the published source.</string>
+    <string name="Orchard_PublicFiltersUnavailable">Message filtering is not implemented in the published source. No messages will be hidden by this setting.</string>
 </resources>

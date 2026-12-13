@@ -187,9 +187,9 @@ public class AboutPreferencesEntry extends BaseCGPreferencesEntry {
                     Browser.openUrl(getContext(), Constants.TIKTOK_URL);
                 } else if (id == githubRow) {
                     if (CherrygramCoreConfig.isStandaloneBetaBuild() || CherrygramCoreConfig.isDevBuild()) {
-                        Browser.openInTelegramBrowser(getContext(), "https://github.com/amir-al/Cherrygram", null);
+                        Browser.openInTelegramBrowser(getContext(), "https://github.com/amir-al/Orchard", null);
                     } else {
-                        Browser.openInTelegramBrowser(getContext(), "https://github.com/amir-al/Cherrygram/commit/" + BuildConfig.GIT_COMMIT_HASH, null);
+                        Browser.openInTelegramBrowser(getContext(), "https://github.com/amir-al/Orchard/commit/" + BuildConfig.GIT_COMMIT_HASH, null);
                     }
                 } else if (id == crowdinRow) {
                     Browser.openInTelegramBrowser(getContext(), Constants.CG_CROWDIN_URL, null);
