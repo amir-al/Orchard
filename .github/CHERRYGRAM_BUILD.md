@@ -1,6 +1,6 @@
 # Building the fork
 
-The workflow **Build Cherrygram APKs** builds the standalone Android release on every push to `local-features`. It keeps the stable application ID `uz.unnarsx.cherrygram` and uses the upstream SDK 36, NDK 27.2.12479018, CMake 3.22.1, Gradle 8.13 and Java 17. Its outputs are arm64-v8a, armeabi-v7a and universal APKs (as emitted by Gradle), plus SHA-256 checksums.
+The workflow **Build Orchard Messenger APKs** builds the standalone Android release on every push to `local-features`. It keeps the stable application ID `uz.unnarsx.cherrygram.fork` and uses the upstream SDK 36, NDK 27.2.12479018, CMake 3.22.1, Gradle 9.9.2 and Java 17. Its outputs are arm64-v8a, armeabi-v7a and universal APKs (as emitted by Gradle), plus SHA-256 checksums.
 
 ## Private configuration
 
@@ -13,12 +13,13 @@ Add these Actions repository secrets under Settings â†’ Secrets and variables â†
 | CHERRYGRAM_STORE_PASSWORD | Keystore password. |
 | CHERRYGRAM_KEY_ALIAS | Signing key alias. |
 | CHERRYGRAM_KEY_PASSWORD | Signing key password. |
+| CHERRYGRAM_GOOGLE_SERVICES_JSON_BASE64 | Base64-encoded google-services.json from your own Firebase project, registered for uz.unnarsx.cherrygram.fork. |
 
 Use `base64 -w0 FILE` on Linux or `base64 < FILE | tr -d '\n'` on macOS. Never commit these values or send them in chat. The upstream public source omits Extra.kt; its reproducible-build branch provides a starting template but this version may require additional declarations. Obtain your Telegram API credentials at https://my.telegram.org. Firebase configuration should be for your own project before production use.
 
 ## Updating an installed app
 
-The identical package ID is **not sufficient**: Android also requires the same signing certificate (or an authorized signing-key rotation lineage), and a version code not lower than the installed app. A new keystore cannot replace the original publisher's signing key. If you have the official Cherrygram installed and do not have its signing key, this build cannot be installed over it on ordinary Android. A fresh install under the same ID requires uninstalling the old app, which can delete local app data and secret chats. Back up anything necessary first. Do not share the original developer's signing key or try to obtain it without authorization.
+The fork now has a distinct application ID and can coexist with the official Cherrygram. No original signing key is needed. For updates to Orchard Messenger, use the same personal signing key and a nondecreasing version code.
 
 To run the workflow, enable Actions on the fork if necessary and push to local-features. Download the artifact from the completed run. The workflow excludes the upstream Telegram upload task and does not publish to any external service. No APK is considered built until the workflow has succeeded.
 
@@ -36,3 +37,5 @@ Install a JDK (Java 17) on your computer. Run the following in a private local d
 keytool -genkeypair -v -keystore cherrygram-personal.p12 -storetype PKCS12 -alias cherrygram -keyalg RSA -keysize 2048 -validity 10000
 ```
 Choose a strong password when prompted. Keep a safe backup of the keystore and password. Use the same keystore for all future updates, and use the same password for both store and key for PKCS12. Encode the file as base64 locally and add it as CHERRYGRAM_KEYSTORE_BASE64 in Actions Secrets, along with the password and alias secrets. Do not upload the keystore to a public repository or artifact.
+
+The launcher name is Orchard Messenger, an unofficial fork based on [Cherrygram](https://github.com/arsLan4k1390/Cherrygram). Compile checks use a synthetic Firebase file; release builds require your own Firebase project. No placeholder build is published. Android SDK packages are installed directly using the runner's sdkmanager (no obsolete `tools` package).

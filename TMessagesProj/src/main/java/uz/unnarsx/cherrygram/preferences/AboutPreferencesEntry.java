@@ -187,9 +187,9 @@ public class AboutPreferencesEntry extends BaseCGPreferencesEntry {
                     Browser.openUrl(getContext(), Constants.TIKTOK_URL);
                 } else if (id == githubRow) {
                     if (CherrygramCoreConfig.isStandaloneBetaBuild() || CherrygramCoreConfig.isDevBuild()) {
-                        Browser.openInTelegramBrowser(getContext(), Constants.CG_GITHUB_URL, null);
+                        Browser.openInTelegramBrowser(getContext(), "https://github.com/amir-al/Cherrygram", null);
                     } else {
-                        Browser.openInTelegramBrowser(getContext(), Constants.CG_GITHUB_URL + "/commit/" + BuildConfig.GIT_COMMIT_HASH, null);
+                        Browser.openInTelegramBrowser(getContext(), "https://github.com/amir-al/Cherrygram/commit/" + BuildConfig.GIT_COMMIT_HASH, null);
                     }
                 } else if (id == crowdinRow) {
                     Browser.openInTelegramBrowser(getContext(), Constants.CG_CROWDIN_URL, null);
@@ -244,8 +244,13 @@ public class AboutPreferencesEntry extends BaseCGPreferencesEntry {
         creditsView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         creditsView.setGravity(Gravity.CENTER_HORIZONTAL);
         creditsView.setLineSpacing(dp(2), 1f);
-        creditsView.setText(getString(R.string.CGP_About_Credits));
+        creditsView.setText("Orchard Messenger is an unofficial modified app based on Cherrygram.\n\n" + getString(R.string.CGP_About_Credits));
         footerView.addView(creditsView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 32, 14, 32, 0));
+
+        TextView upstreamLink = createFooterLink(context, R.drawable.msg_language, "Based on Cherrygram (source)",
+                () -> Browser.openInTelegramBrowser(getContext(), "https://github.com/arsLan4k1390/Cherrygram", null),
+                "https://github.com/arsLan4k1390/Cherrygram");
+        footerView.addView(upstreamLink, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 36, Gravity.CENTER_HORIZONTAL, 16, 8, 16, 0));
 
         LinearLayout footerLinks = new LinearLayout(context);
         footerLinks.setOrientation(LinearLayout.HORIZONTAL);

@@ -1,4 +1,4 @@
-name: Build Cherrygram APKs
+name: Build Orchard Messenger APKs
 
 on:
   push:
@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
-      CHERRYGRAM_PACKAGE: uz.unnarsx.cherrygram
+      CHERRYGRAM_PACKAGE: uz.unnarsx.cherrygram.fork
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -41,6 +41,7 @@ jobs:
         env:
           EXTRA: ${{ secrets.CHERRYGRAM_EXTRA_KT_BASE64 }}
           KEYSTORE: ${{ secrets.CHERRYGRAM_KEYSTORE_BASE64 }}
+          GOOGLE_SERVICES: ${{ secrets.CHERRYGRAM_GOOGLE_SERVICES_JSON_BASE64 }}
           CHERRYGRAM_STORE_PASSWORD: ${{ secrets.CHERRYGRAM_STORE_PASSWORD }}
           CHERRYGRAM_KEY_ALIAS: ${{ secrets.CHERRYGRAM_KEY_ALIAS }}
           CHERRYGRAM_KEY_PASSWORD: ${{ secrets.CHERRYGRAM_KEY_PASSWORD }}
@@ -49,7 +50,7 @@ jobs:
           set -euo pipefail
           umask 077
           missing=0
-          for name in EXTRA KEYSTORE CHERRYGRAM_STORE_PASSWORD CHERRYGRAM_KEY_ALIAS CHERRYGRAM_KEY_PASSWORD; do
+          for name in EXTRA KEYSTORE GOOGLE_SERVICES CHERRYGRAM_STORE_PASSWORD CHERRYGRAM_KEY_ALIAS CHERRYGRAM_KEY_PASSWORD; do
             if [[ -z "${!name}" ]]; then
               echo "::notice::Missing release configuration: $name"
               missing=1
@@ -58,10 +59,12 @@ jobs:
           if [[ "$missing" == 0 ]]; then
             printf '%s' "$EXTRA" | base64 --decode > TMessagesProj/src/main/java/uz/unnarsx/cherrygram/Extra.kt
             printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/cherrygram.jks"
+            printf '%s' "$GOOGLE_SERVICES" | base64 --decode > "$RUNNER_TEMP/google-services.json"
             echo "release=true" >> "$GITHUB_OUTPUT"
             echo "## Release build with supplied configuration" >> "$GITHUB_STEP_SUMMARY"
           else
             cp .github/ci/Extra.compile.kt TMessagesProj/src/main/java/uz/unnarsx/cherrygram/Extra.kt
+            python3 .github/ci/generate-firebase-placeholder.py "$CHERRYGRAM_PACKAGE" "$RUNNER_TEMP/google-services.json"
             CHERRYGRAM_STORE_PASSWORD=ci-only-compile-check
             CHERRYGRAM_KEY_PASSWORD="$CHERRYGRAM_STORE_PASSWORD"
             CHERRYGRAM_KEY_ALIAS=ci-only
@@ -76,17 +79,24 @@ jobs:
             printf 'CHERRYGRAM_KEY_ALIAS=%s\n' "$CHERRYGRAM_KEY_ALIAS"
             printf 'CHERRYGRAM_KEY_PASSWORD=%s\n' "$CHERRYGRAM_KEY_PASSWORD"
           } >> "$GITHUB_ENV"
+          python3 -c 'import json,sys; j=json.load(open(sys.argv[1])); assert any(c["client_info"]["android_client_info"]["package_name"] == sys.argv[2] for c in j["client"]), "Firebase configuration has no client for the fork package"' "$RUNNER_TEMP/google-services.json" "$CHERRYGRAM_PACKAGE"
+          for target in TMessagesProj/google-services.json TMessagesProj/src/google-services.json TMessagesProj_AppStandalone/google-services.json; do
+            cp "$RUNNER_TEMP/google-services.json" "$target"
+          done
           cp secrets_for_ci.env.example secrets_for_ci.env
           grep -qx "APP_PACKAGE=$CHERRYGRAM_PACKAGE" gradle.properties
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
 
       - name: Install Android and native toolchain
         shell: bash
         run: |
           set -euo pipefail
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1" "platform-tools"
+          sdkmanager_path="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$sdkmanager_path" ]]; then
+            sdkmanager_path=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print | sort -V | tail -n 1)
+          fi
+          test -x "$sdkmanager_path"
+          (set +o pipefail; yes | "$sdkmanager_path" --sdk_root="$ANDROID_HOME" --licenses)
+          "$sdkmanager_path" --sdk_root="$ANDROID_HOME" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1" "platform-tools"
           sudo apt-get update
           sudo apt-get install -y nasm yasm ninja-build meson pkg-config
 
@@ -94,6 +104,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: false
+          cache-disabled: true
 
       - name: Assemble standalone release APKs
         env:
@@ -118,7 +129,7 @@ jobs:
           mkdir -p dist
           while IFS= read -r -d '' apk; do
             "$tools/apksigner" verify --print-certs "$apk"
-            "$tools/aapt" dump badging "$apk" | head -n 1 > "$RUNNER_TEMP/apk-package.txt"
+            "$tools/aapt" dump badging "$apk" | sed -n '1p' > "$RUNNER_TEMP/apk-package.txt"
             grep -q "name='$CHERRYGRAM_PACKAGE'" "$RUNNER_TEMP/apk-package.txt"
             cp "$apk" dist/
           done < <(find TMessagesProj_AppStandalone/build/outputs/apk -type f -name '*.apk' -print0)
@@ -129,7 +140,7 @@ jobs:
         if: steps.config.outputs.release == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: Cherrygram-standalone-${{ github.run_number }}
+          name: Orchard-Messenger-standalone-${{ github.run_number }}
           path: dist/
           if-no-files-found: error
           retention-days: 30
@@ -143,4 +154,4 @@ jobs:
         if: always()
         shell: bash
         run: |
-          rm -f "$RUNNER_TEMP/cherrygram.jks" TMessagesProj/src/main/java/uz/unnarsx/cherrygram/Extra.kt secrets_for_ci.env
+          rm -f "$RUNNER_TEMP/cherrygram.jks" "$RUNNER_TEMP/google-services.json" TMessagesProj/src/main/java/uz/unnarsx/cherrygram/Extra.kt secrets_for_ci.env

@@ -31,6 +31,7 @@ import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 
 import org.telegram.ui.LauncherIconController;
+import org.telegram.messenger.R;
 
 public class LauncherIconDrawable extends Drawable {
 
@@ -49,8 +50,33 @@ public class LauncherIconDrawable extends Drawable {
     public LauncherIconDrawable(Context context, LauncherIconController.LauncherIcon icon, int size) {
         this.size = size;
 
-        Drawable bg = ContextCompat.getDrawable(context, icon.background);
-        Drawable fg = icon.foreground != 0 ? ContextCompat.getDrawable(context, icon.foreground) : null;
+        int orchardResource = switch (icon.key) {
+            case "CG_Icon_Cherry" -> R.drawable.orchard_icon;
+            case "CG_Icon_Cherry_NY" -> R.drawable.orchard_icon_cherry_ny;
+            case "CG_Icon_Dark" -> R.drawable.orchard_icon_cherry_dark;
+            case "CG_Icon_Dark_Bra" -> R.drawable.orchard_icon_cherry_dark_bra;
+            case "CG_Icon_Dark_NY" -> R.drawable.orchard_icon_cherry_dark_ny;
+            case "CG_Icon_White_Cherry" -> R.drawable.orchard_icon_cherry_white;
+            case "CG_Icon_White_Cherry_Bra" -> R.drawable.orchard_icon_cherry_white_bra;
+            case "CG_Icon_Laguna" -> R.drawable.orchard_icon_cherry_laguna;
+            case "CG_Icon_Aqua" -> R.drawable.orchard_icon_cherry_aqua;
+            case "CG_Icon_Green" -> R.drawable.orchard_icon_cherry_green;
+            case "CG_Icon_Lavanda" -> R.drawable.orchard_icon_cherry_lavanda;
+            case "CG_Icon_Violet_Sunset" -> R.drawable.orchard_icon_cherry_violet_sunset;
+            case "CG_Icon_Violet_Sunset_Bra" -> R.drawable.orchard_icon_cherry_violet_sunset_bra;
+            case "CG_Icon_Sunset" -> R.drawable.orchard_icon_cherry_sunset;
+            case "CG_Icon_Sunrise" -> R.drawable.orchard_icon_cherry_sunrise;
+            case "CG_Icon_Palms" -> R.drawable.orchard_icon_cherry_palms;
+            case "CG_Icon_Palms_Bra" -> R.drawable.orchard_icon_cherry_palms_bra;
+            case "CG_Icon_Turbo" -> R.drawable.orchard_icon_cherry_turbo;
+            case "CG_Icon_Night" -> R.drawable.orchard_icon_cherry_nox;
+            case "PremiumIcon" -> R.drawable.orchard_icon_icon_3_launcher;
+            case "TurboIcon" -> R.drawable.orchard_icon_icon_5_launcher;
+            case "NoxIcon" -> R.drawable.orchard_icon_icon_2_launcher;
+            default -> R.drawable.orchard_icon;
+        };
+        Drawable bg = ContextCompat.getDrawable(context, orchardResource);
+        Drawable fg = null;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && bg instanceof AdaptiveIconDrawable) {
             adaptive = bg;
             background = null;

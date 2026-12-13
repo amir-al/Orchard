@@ -1,6 +1,5 @@
-# 🍒 Cherrygram
-
-Cherrygram is a third-party Telegram client with not many but useful modifications.
+# Orchard Messenger
+Orchard Messenger is an unofficial modified fork of [Cherrygram](https://github.com/arsLan4k1390/Cherrygram), a third-party Telegram client. It is not endorsed by Cherrygram's authors.
 
 This is an unofficial fork of the original [Telegram App for Android](https://github.com/DrKLO/Telegram).
 
@@ -30,7 +29,11 @@ Telegram API manuals: https://core.telegram.org/api
 MTproto protocol manuals: https://core.telegram.org/mtproto
 
 
-## Compilation Guide
+## Building Orchard Messenger
+
+The working branch is `local-features`. Its Android application ID is `uz.unnarsx.cherrygram.fork`, so the fork can coexist with the original app. See [the fork build instructions](.github/CHERRYGRAM_BUILD.md) for GitHub Actions, signing, and private configuration. The original source attribution and license notices are retained.
+
+## Upstream compilation guide (reference)
 
 You will require Android Studio 2025.1.4, Android NDK 27.2.12479018 and Android SDK 36.
 

@@ -44,7 +44,7 @@ object Constants {
     var CG_OFFTOPIC_CHAT_USERNAME = "CherrygramOfftopic"
 
     @JvmField
-    var UPDATE_APP_URL = if (CherrygramCoreConfig.isPlayStoreBuild()) "https://play.google.com/store/apps/details?id=uz.unnarsx.cherrygram" else CG_CHANNEL_URL
+    var UPDATE_APP_URL = "https://github.com/amir-al/Cherrygram/actions"
 
     @JvmField
     var CG_WEB_SITE_URL = "https://arslan4k1390.github.io/cherrygram/"
@@ -62,7 +62,7 @@ object Constants {
     var TIKTOK_URL = "https://www.tiktok.com/@cherrygram_official"
     /** CG Links finish */
 
-    const val PACKAGE_NAME = "uz.unnarsx.cherrygram"
+    const val PACKAGE_NAME = "uz.unnarsx.cherrygram.fork"
 
     /** CG Chats IDs start */
     const val Cherrygram_Owner = 282287840L // Cherrygram Owner (Arslan)

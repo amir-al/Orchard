@@ -418,7 +418,7 @@ androidComponents {
     onVariants(selector().all()) { variant ->
         variant.outputs.each { output ->
             def abi = output.filters.find { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier ?: 'universal'
-            output.outputFileName.set("Cherrygram-${APP_VERSION_NAME_CHERRY}-TG-${APP_VERSION_NAME}-${abi}.apk")
+            output.outputFileName.set("Orchard-Messenger-${APP_VERSION_NAME_CHERRY}-TG-${APP_VERSION_NAME}-${abi}.apk")
             output.versionCode.set(Integer.parseInt(APP_VERSION_CODE) * 10)
         }
     }

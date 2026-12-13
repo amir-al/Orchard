@@ -37,13 +37,13 @@ object CGResourcesHelper {
     @JvmStatic
     fun getAppName(): String {
         if (CherrygramCoreConfig.isStandaloneStableBuild() || CherrygramCoreConfig.isPlayStoreBuild()) {
-            return "Cherrygram"
+            return "Orchard Messenger"
         } else if (CherrygramCoreConfig.isStandaloneBetaBuild()) {
-            return "Cherrygram Beta"
+            return "Orchard Messenger Beta"
         } else if (CherrygramCoreConfig.isStandalonePremiumBuild()) {
-            return "Cherrygram Premium"
+            return "Orchard Messenger Premium"
         } else if (CherrygramCoreConfig.isDevBuild()) {
-            return "Cherrygram Dev"
+            return "Orchard Messenger Dev"
         }
         return getString(R.string.CG_AppName)
     }
@@ -100,7 +100,7 @@ object CGResourcesHelper {
     fun getAboutString(): String {
         return getAppName() + " v" + getCherryVersion() + " (" + getAbiCode() + ")" +
                     "\n" +
-                    "Based on Telegram v" + BuildVars.BUILD_VERSION_STRING + " (" + getSourceCodeVersion() + ")" +
+                    "Based on Cherrygram and Telegram v" + BuildVars.BUILD_VERSION_STRING + " (" + getSourceCodeVersion() + ")" +
                     "\n" +
                     Constants.CG_AUTHOR +
                     "\n" +

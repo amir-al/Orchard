@@ -154,7 +154,7 @@
             android:enabled="true"
             android:name="uz.unnarsx.cherrygram.CG_Icon_Cherry"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_launcher_cherry"
+            android:icon="@drawable/orchard_icon"
             android:exported="true">
 
             <intent-filter>
@@ -169,7 +169,7 @@
             android:enabled="false"
             android:name="uz.unnarsx.cherrygram.CG_Icon_Cherry_NY"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_launcher_cherry_ny"
+            android:icon="@drawable/orchard_icon_cherry_ny"
             android:exported="true">
 
             <intent-filter>
@@ -184,7 +184,7 @@
             android:enabled="false"
             android:name="uz.unnarsx.cherrygram.CG_Icon_Dark"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_launcher_cherry_dark"
+            android:icon="@drawable/orchard_icon_cherry_dark"
             android:exported="true">
 
             <intent-filter>
@@ -199,7 +199,7 @@
             android:enabled="false"
             android:name="uz.unnarsx.cherrygram.CG_Icon_Dark_Bra"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_launcher_cherry_dark_bra"
+            android:icon="@drawable/orchard_icon_cherry_dark_bra"
             android:exported="true">
 
             <intent-filter>
@@ -214,7 +214,7 @@
             android:enabled="false"
             android:name="uz.unnarsx.cherrygram.CG_Icon_Dark_NY"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_launcher_cherry_dark_ny"
+            android:icon="@drawable/orchard_icon_cherry_dark_ny"
             android:exported="true">
 
             <intent-filter>
@@ -229,7 +229,7 @@
             android:enabled="false"
             android:name="uz.unnarsx.cherrygram.CG_Icon_White_Cherry"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_launcher_cherry_white"
+            android:icon="@drawable/orchard_icon_cherry_white"
             android:exported="true">
 
             <intent-filter>
@@ -244,7 +244,7 @@
             android:enabled="false"
             android:name="uz.unnarsx.cherrygram.CG_Icon_White_Cherry_Bra"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_launcher_cherry_white_bra"
+            android:icon="@drawable/orchard_icon_cherry_white_bra"
             android:exported="true">
 
             <intent-filter>
@@ -259,7 +259,7 @@
             android:enabled="false"
             android:name="uz.unnarsx.cherrygram.CG_Icon_Laguna"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_launcher_cherry_laguna"
+            android:icon="@drawable/orchard_icon_cherry_laguna"
             android:exported="true">
 
             <intent-filter>
@@ -274,7 +274,7 @@
             android:enabled="false"
             android:name="uz.unnarsx.cherrygram.CG_Icon_Aqua"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_launcher_cherry_aqua"
+            android:icon="@drawable/orchard_icon_cherry_aqua"
             android:exported="true">
 
             <intent-filter>
@@ -289,7 +289,7 @@
             android:enabled="false"
             android:name="uz.unnarsx.cherrygram.CG_Icon_Green"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_launcher_cherry_green"
+            android:icon="@drawable/orchard_icon_cherry_green"
             android:exported="true">
 
             <intent-filter>
@@ -304,7 +304,7 @@
             android:enabled="false"
             android:name="uz.unnarsx.cherrygram.CG_Icon_Lavanda"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_launcher_cherry_lavanda"
+            android:icon="@drawable/orchard_icon_cherry_lavanda"
             android:exported="true">
 
             <intent-filter>
@@ -319,7 +319,7 @@
             android:enabled="false"
             android:name="uz.unnarsx.cherrygram.CG_Icon_Violet_Sunset"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_launcher_cherry_violet_sunset"
+            android:icon="@drawable/orchard_icon_cherry_violet_sunset"
             android:exported="true">
 
             <intent-filter>
@@ -334,7 +334,7 @@
             android:enabled="false"
             android:name="uz.unnarsx.cherrygram.CG_Icon_Violet_Sunset_Bra"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_launcher_cherry_violet_sunset_bra"
+            android:icon="@drawable/orchard_icon_cherry_violet_sunset_bra"
             android:exported="true">
 
             <intent-filter>
@@ -349,7 +349,7 @@
             android:enabled="false"
             android:name="uz.unnarsx.cherrygram.CG_Icon_Sunset"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_launcher_cherry_sunset"
+            android:icon="@drawable/orchard_icon_cherry_sunset"
             android:exported="true">
 
             <intent-filter>
@@ -364,7 +364,7 @@
             android:enabled="false"
             android:name="uz.unnarsx.cherrygram.CG_Icon_Sunrise"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_launcher_cherry_sunrise"
+            android:icon="@drawable/orchard_icon_cherry_sunrise"
             android:exported="true">
 
             <intent-filter>
@@ -379,7 +379,7 @@
             android:enabled="false"
             android:name="uz.unnarsx.cherrygram.CG_Icon_Palms"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_launcher_cherry_palms"
+            android:icon="@drawable/orchard_icon_cherry_palms"
             android:exported="true">
 
             <intent-filter>
@@ -394,7 +394,7 @@
             android:enabled="false"
             android:name="uz.unnarsx.cherrygram.CG_Icon_Palms_Bra"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_launcher_cherry_palms_bra"
+            android:icon="@drawable/orchard_icon_cherry_palms_bra"
             android:exported="true">
 
             <intent-filter>
@@ -409,7 +409,7 @@
             android:enabled="false"
             android:name="uz.unnarsx.cherrygram.CG_Icon_Turbo"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_launcher_cherry_turbo"
+            android:icon="@drawable/orchard_icon_cherry_turbo"
             android:exported="true">
 
             <intent-filter>
@@ -424,7 +424,7 @@
             android:enabled="false"
             android:name="uz.unnarsx.cherrygram.CG_Icon_Night"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_launcher_cherry_nox"
+            android:icon="@drawable/orchard_icon_cherry_nox"
             android:exported="true">
 
             <intent-filter>
@@ -440,7 +440,7 @@
             android:enabled="false"
             android:name="uz.unnarsx.cherrygram.PremiumIcon"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_3_launcher"
+            android:icon="@drawable/orchard_icon_icon_3_launcher"
             android:exported="true">
 
             <intent-filter>
@@ -455,7 +455,7 @@
             android:enabled="false"
             android:name="uz.unnarsx.cherrygram.TurboIcon"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_5_launcher"
+            android:icon="@drawable/orchard_icon_icon_5_launcher"
             android:exported="true">
 
             <intent-filter>
@@ -470,7 +470,7 @@
             android:enabled="false"
             android:name="uz.unnarsx.cherrygram.NoxIcon"
             android:targetActivity="org.telegram.ui.LaunchActivity"
-            android:icon="@mipmap/icon_2_launcher"
+            android:icon="@drawable/orchard_icon_icon_2_launcher"
             android:exported="true">
 
             <intent-filter>
@@ -543,25 +543,25 @@
                 <data android:host="www.keepassdx.com" android:scheme="http" />
                 <data android:host="www.keepassdx.com" android:scheme="https" />
             </intent-filter>
-            <intent-filter android:icon="@mipmap/icon_launcher_cherry" android:roundIcon="@mipmap/icon_launcher_cherry" android:priority="1">
+            <intent-filter android:icon="@drawable/orchard_icon" android:roundIcon="@drawable/orchard_icon" android:priority="1">
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="tonsite" />
             </intent-filter>
-            <intent-filter android:icon="@mipmap/icon_launcher_cherry" android:roundIcon="@mipmap/icon_launcher_cherry" android:priority="1">
+            <intent-filter android:icon="@drawable/orchard_icon" android:roundIcon="@drawable/orchard_icon" android:priority="1">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:scheme="tg" />
             </intent-filter>
-            <intent-filter android:icon="@mipmap/icon_launcher_cherry" android:roundIcon="@mipmap/icon_launcher_cherry" android:priority="1">
+            <intent-filter android:icon="@drawable/orchard_icon" android:roundIcon="@drawable/orchard_icon" android:priority="1">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="ton" android:host="transfer" android:pathPrefix="/" />
             </intent-filter>
-            <intent-filter android:icon="@mipmap/icon_launcher_cherry" android:roundIcon="@mipmap/icon_launcher_cherry" android:priority="1">
+            <intent-filter android:icon="@drawable/orchard_icon" android:roundIcon="@drawable/orchard_icon" android:priority="1">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
@@ -617,7 +617,7 @@
             android:stateNotNeeded="true"
             android:theme="@style/Theme.TMessages.Transparent"
             android:exported="true">
-            <intent-filter android:icon="@mipmap/icon_launcher_cherry" android:roundIcon="@mipmap/icon_launcher_cherry" android:priority="1">
+            <intent-filter android:icon="@drawable/orchard_icon" android:roundIcon="@drawable/orchard_icon" android:priority="1">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -630,7 +630,7 @@
             android:hardwareAccelerated="true"
             android:windowSoftInputMode="adjustPan"
             android:exported="true">
-            <intent-filter android:icon="@mipmap/icon_launcher_cherry" android:roundIcon="@mipmap/icon_launcher_cherry">
+            <intent-filter android:icon="@drawable/orchard_icon" android:roundIcon="@drawable/orchard_icon">
                 <action android:name="org.telegram.passport.AUTHORIZE"/>
                 <category android:name="android.intent.category.DEFAULT"/>
             </intent-filter>
@@ -649,7 +649,7 @@
             android:hardwareAccelerated="true"
             android:windowSoftInputMode="adjustPan"
             android:exported="true">
-            <intent-filter android:icon="@mipmap/icon_launcher_cherry" android:roundIcon="@mipmap/icon_launcher_cherry">
+            <intent-filter android:icon="@drawable/orchard_icon" android:roundIcon="@drawable/orchard_icon">
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/>
             </intent-filter>
         </activity>
@@ -659,7 +659,7 @@
             android:hardwareAccelerated="true"
             android:windowSoftInputMode="adjustPan"
             android:exported="true">
-            <intent-filter android:icon="@mipmap/icon_launcher_cherry" android:roundIcon="@mipmap/icon_launcher_cherry">
+            <intent-filter android:icon="@drawable/orchard_icon" android:roundIcon="@drawable/orchard_icon">
                 <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/>
             </intent-filter>
         </activity>
@@ -668,7 +668,7 @@
 <!--            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|uiMode"-->
 <!--            android:hardwareAccelerated="true"-->
 <!--            android:windowSoftInputMode="adjustPan">-->
-<!--            <intent-filter android:icon="@mipmap/icon_launcher_cherry" android:roundIcon="@mipmap/icon_launcher_round">-->
+<!--            <intent-filter android:icon="@drawable/orchard_icon" android:roundIcon="@mipmap/icon_launcher_round">-->
 <!--                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/>-->
 <!--            </intent-filter>-->
 <!--        </activity>-->
