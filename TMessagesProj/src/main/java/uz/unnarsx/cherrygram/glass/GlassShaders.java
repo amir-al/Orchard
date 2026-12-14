@@ -160,6 +160,7 @@ final class GlassShaders {
             uniform vec4 uInteraction; // reflection, rim enhancement, press, light angle
             uniform vec4 uCinema; // gaussian blend, fusion, caustic, separation
             uniform sampler2D uBlurred;
+            uniform vec3 uLive; // enabled, actual tab center (UV), actual tab width (UV)
             varying mediump vec2 vUv;
             
             float sdRoundedRectRealistic(vec2 coord, vec2 halfSize, float radius) {
@@ -249,13 +250,18 @@ final class GlassShaders {
                 vec2 halfSize = vec2(scale.x * 0.44, min(scale.x * 0.085, scale.y * 0.10));
                 float radius = halfSize.y;
                 vec2 p = (vUv - vec2(0.5, 0.20)) * scale;
+                if (uLive.x > 0.5) {
+                    halfSize = scale * 0.5 - vec2(1.0/unit);
+                    radius = min(halfSize.x,halfSize.y);
+                    p = (vUv-vec2(0.5))*scale;
+                }
                 float d = fusedDistance(p,halfSize,radius);
                 float aa = 1.5 / unit;
                 vec3 original = backdrop(vUv);
                 if (uEnabled < 0.5 || d > aa) {
                     // Shallow contact shadow outside the pill, without another pass.
                     float shadow = uEnabled * uInteraction.y * (1.0-smoothstep(aa, radius*0.24+aa,max(d,aa))) * 0.16;
-                    gl_FragColor = vec4(original*(1.0-shadow),1.0);
+                    gl_FragColor = uLive.x>0.5 ? vec4(0.0) : vec4(original*(1.0-shadow),1.0);
                     return;
                 }
                 float edge = max(-d,0.0);
@@ -345,9 +351,13 @@ final class GlassShaders {
                 vec2 selected = p-vec2((uStyle.y-1.5)*cell,0.0);
                 float sr = radius*0.77*(1.0+0.07*uInteraction.z);
                 vec2 ss = vec2(cell*0.46*(1.0+0.07*uInteraction.z),sr);
+                if(uLive.x>0.5) {
+                    selected=p-vec2((uLive.y-0.5)*scale.x,0.0);
+                    ss.x=max(aa,uLive.z*scale.x*0.5-aa*2.0);
+                }
                 float selection = sdRoundedRectRealistic(selected,ss,min(sr,ss.x));
                 float selectedMask = 1.0-smoothstep(-aa,aa,selection);
-                if (selectedMask > 0.001) {
+                if (selectedMask > 0.001 && (uLive.x<0.5 || uLive.z>0.001)) {
                     float se = max(-selection,0.0);
                     float sg = 1.0-clamp(se/max(sr*0.72,aa),0.0,1.0);
                     vec2 sn = gradSdRoundedRectRealistic(selected,ss,min(sr,ss.x));
@@ -361,7 +371,7 @@ final class GlassShaders {
                     color += selectedRim*0.23*innerLight*uMaterial.w;
                 }
                 float coverage = 1.0-smoothstep(-aa,aa,d);
-                gl_FragColor = vec4(mix(original,clamp(color,0.0,1.0),coverage),1.0);
+                gl_FragColor = uLive.x>0.5 ? vec4(clamp(color,0.0,1.0)*coverage,coverage) : vec4(mix(original,clamp(color,0.0,1.0),coverage),1.0);
             }
             """;
     // Prismal prismal_blur_h/v.glsl (MIT), adapted for OES input and a 9-tap cap.

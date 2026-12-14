@@ -73,6 +73,7 @@ public class ExperimentalPreferencesEntry extends BaseCGPreferencesEntry {
     private final int playGifAsVideoRow = 17;
     private final int hideTimestampRow = 18;
     private final int orchardGlassLabRow = 19;
+    private final int orchardLiveGlassRow = 20;
 
     private static final Set<String> OOM_SECTION_SLUG = Set.of(
             "cleanupHeap",
@@ -198,6 +199,7 @@ public class ExperimentalPreferencesEntry extends BaseCGPreferencesEntry {
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             items.add(UItem.asButton(orchardGlassLabRow, "Orchard Glass Lab", "Experimental GPU preview"));
+            items.add(UItem.asButton(orchardLiveGlassRow,"Orchard Ultra Max","Live navigation material and controls"));
             items.add(UItem.asShadow(null));
         }
         items.add(UItem.asHeader("Misc"));
@@ -276,7 +278,9 @@ public class ExperimentalPreferencesEntry extends BaseCGPreferencesEntry {
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
-        if (item.id == orchardGlassLabRow && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        if(item.id==orchardLiveGlassRow && Build.VERSION.SDK_INT>=29) {
+            presentFragment(new uz.unnarsx.cherrygram.glass.OrchardGlassOptionsFragment());
+        } else if (item.id == orchardGlassLabRow && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             presentFragment(new uz.unnarsx.cherrygram.glass.OrchardGlassLabFragment());
         } else if (item.id == oomSectionRow) {
             expandedOomSectionRow = !expandedOomSectionRow;

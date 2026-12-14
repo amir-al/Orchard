@@ -170,6 +170,24 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     private UpdateLayoutWrapper updateLayoutWrapper;
     private FrameLayout tabsViewWrapper;
     private MainTabsLayout tabsView;
+    private uz.unnarsx.cherrygram.glass.OrchardLiveTabs orchardLiveTabs;
+    private boolean orchardResumed;
+
+    private void stopOrchardLiveTabs() {
+        if(orchardLiveTabs!=null) { orchardLiveTabs.stop(); orchardLiveTabs=null; }
+    }
+    private void startOrchardLiveTabs() {
+        if(!orchardResumed || Build.VERSION.SDK_INT<29 || orchardLiveTabs!=null || contentView==null || tabsViewWrapper==null || tabsView==null)return;
+        if(!uz.unnarsx.cherrygram.glass.OrchardGlassOptions.enabled(contentView.getContext()))return;
+        orchardLiveTabs=new uz.unnarsx.cherrygram.glass.OrchardLiveTabs(contentView,tabsViewWrapper,tabsView,tabsViewBackground,
+            dp(DialogsActivity.MAIN_TABS_MARGIN-0.334f),()->{
+                if(!orchardResumed || destroyed || tabletLayout || viewPager==null || viewPager.isTouch() || viewPager.isManualScrolling()
+                    || viewPager.getViewPages()[1]!=null || animatorTabsVisible.getFloatValue()<.999f)return null;
+                BaseFragment visible=getCurrentVisibleFragment();
+                return visible instanceof DialogsActivity && ((DialogsActivity)visible).canCaptureOrchardGlass() ? (DialogsActivity)visible : null;
+            });
+        orchardLiveTabs.start();
+    }
     private BlurredBackgroundDrawable tabsViewBackground;
     private View fadeView;
 
@@ -356,6 +374,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @Override
     public void onResume() {
         super.onResume();
+        orchardResumed=true;
+        startOrchardLiveTabs();
         blur3_updateColors();
         checkContactsTabBadge();
         checkUnreadCount(true);
@@ -415,6 +435,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     public void onPause() {
+        orchardResumed=false;
+        stopOrchardLiveTabs();
         super.onPause();
         if (accountSwitchHint != null) {
             accountSwitchHint.hide();
@@ -423,6 +445,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
     @Override
     public View createView(Context context) {
+        stopOrchardLiveTabs();
         final List<MainTabsManager.TabType> newTabTypes = MainTabsManager.INSTANCE.getEnabledTabTypes(currentAccount);
         if (appliedTabTypes != null && !appliedTabTypes.equals(newTabTypes)) {
             initialFragmentPosition = applyTabTypes(newTabTypes, initialFragmentPosition);
@@ -567,6 +590,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         updateLayout();
         checkUnreadCount(false);
+        startOrchardLiveTabs();
         return contentView;
     }
 
@@ -1424,6 +1448,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     @Override
     public void onFragmentDestroy() {
         destroyed = true;
+        stopOrchardLiveTabs();
         Bulletin.removeDelegate(this);
         Bulletin.removeDelegate(contentView);
 

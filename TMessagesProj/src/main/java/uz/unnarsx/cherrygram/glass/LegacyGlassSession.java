@@ -18,6 +18,7 @@ import android.opengl.GLES11Ext;
 import android.opengl.GLES20;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.Looper;
 import android.view.Surface;
 
 import androidx.annotation.RequiresApi;
@@ -42,6 +43,19 @@ import java.util.concurrent.atomic.AtomicInteger;
 @RequiresApi(29)
 final class LegacyGlassSession {
     interface Reporter { void report(String text); }
+    interface LiveSource {
+        // Main thread only: record a bounded region, never traverse Views on a worker.
+        boolean capture(Canvas canvas,int width,int height);
+        void released();
+    }
+    private final LiveSource liveSource;
+    private final Handler ui=new Handler(Looper.getMainLooper());
+    private RenderNode liveNode; // main-thread recording; immutable until producer and consumer complete
+    private volatile float liveSelectionCenter=.5f,liveSelectionWidth;
+    private int liveUniform;
+    void setLiveSelection(float center,float width) {
+        liveSelectionCenter=center; liveSelectionWidth=width;
+    }
     private static final int CAPTURE_MAX_EDGE = 640;
     private static final long FRAME_TIMEOUT_MS = 2500;
     private final SurfaceTexture output;
@@ -165,6 +179,10 @@ final class LegacyGlassSession {
 
     LegacyGlassSession(SurfaceTexture output, int width, int height, int revision,
                        boolean glass, Reporter reporter) {
+        this(output,width,height,revision,glass,reporter,null);
+    }
+    LegacyGlassSession(SurfaceTexture output,int width,int height,int revision,boolean glass,Reporter reporter,LiveSource liveSource) {
+        this.liveSource=liveSource;
         this.output = output;
         this.width = Math.max(1, width);
         this.height = Math.max(1, height);
@@ -233,7 +251,7 @@ final class LegacyGlassSession {
             require(EGL14.eglInitialize(display, version, 0, version, 1), "EGL initialize");
             int[] attrs = { EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
                     EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT,
-                    EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8,
+                    EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, liveSource==null?0:8,
                     EGL14.EGL_NONE };
             EGLConfig[] configs = new EGLConfig[1];
             int[] count = new int[1];
@@ -271,10 +289,12 @@ final class LegacyGlassSession {
                 ao = GLES20.glGetUniformLocation(advancedProgram,"uOptics");
                 ai = GLES20.glGetUniformLocation(advancedProgram,"uInteraction");
                 ac = GLES20.glGetUniformLocation(advancedProgram,"uCinema");
+                liveUniform=GLES20.glGetUniformLocation(advancedProgram,"uLive");
                 GLES20.glUniform1i(GLES20.glGetUniformLocation(advancedProgram,"uBlurred"),1);
             } catch (RuntimeException e) {
                 advancedError = "Advanced shader unavailable: " + e.getMessage();
                 Log.w("OrchardGlass", advancedError);
+                if(liveSource!=null) throw new IllegalStateException("Live shader unavailable");
             }
             int[] ids = new int[1];
             GLES20.glGenTextures(1, ids, 0);
@@ -302,7 +322,7 @@ final class LegacyGlassSession {
             node.setPosition(0, 0, captureWidth, captureHeight);
             renderer = new HardwareRenderer();
             renderer.setOpaque(true);
-            renderer.setContentRoot(node);
+            if(liveSource==null) renderer.setContentRoot(node);
             renderer.setSurface(inputSurface);
             gl.post(() -> { ready = true; submit(); });
         } catch (RuntimeException e) {
@@ -316,7 +336,51 @@ final class LegacyGlassSession {
         if (!gate.begin(revision)) return;
         startedNs = System.nanoTime();
         gl.postDelayed(timeout, FRAME_TIMEOUT_MS);
-        capture.post(() -> produce(revision));
+        if(liveSource==null) capture.post(() -> produce(revision));
+        else ui.post(this::recordLive);
+    }
+
+    private void recordLive() {
+        if(closing.get())return;
+        try {
+            long start=System.nanoTime();
+            if(liveNode==null) {
+                liveNode=new RenderNode("Orchard regional live backdrop");
+                liveNode.setPosition(0,0,captureWidth,captureHeight);
+            }
+            RecordingCanvas canvas=liveNode.beginRecording(captureWidth,captureHeight);
+            boolean valid;
+            try { valid=liveSource.capture(canvas,captureWidth,captureHeight); }
+            finally { liveNode.endRecording(); }
+            if(!valid) {
+                gl.post(()->fail("Live source no longer eligible"));
+                return;
+            }
+            final RenderNode frame=liveNode;
+            final double record=(System.nanoTime()-start)/1e6;
+            if(!closing.get()) capture.post(()->submitLive(frame,record));
+        } catch(RuntimeException e) {
+            gl.post(()->fail("Live recording failed: "+e.getClass().getSimpleName()));
+        }
+    }
+
+    private void submitLive(RenderNode frame,double record) {
+        if(closing.get())return;
+        try {
+            long start=System.nanoTime();
+            renderer.setContentRoot(frame);
+            int result=renderer.createRenderRequest().setWaitForPresent(false).syncAndDraw();
+            final double submission=(System.nanoTime()-start)/1e6;
+            gl.post(()->{
+                if(closing.get())return;
+                recordMs=record; submitMs=submission; producerMs=record+submission; hwuiResult=result;
+                int fatal=HardwareRenderer.SYNC_CONTEXT_IS_STOPPED|HardwareRenderer.SYNC_LOST_SURFACE_REWARD_IF_FOUND;
+                if((result&fatal)!=0)fail("Live HWUI result: "+result);
+                else if(gate.producerDone())completed();
+            });
+        } catch(RuntimeException e) {
+            gl.post(()->fail("Live submission failed: "+e.getClass().getSimpleName()));
+        }
     }
 
     private void produce(int revision) {
@@ -528,7 +592,8 @@ final class LegacyGlassSession {
                 GLES20.glUniform2f(ast,m.tint,m.selection);
                 GLES20.glUniform4f(ao,m.bevel,m.spectral?1f:0f,m.adaptiveTint?1f:0f,m.nestedLens?1f:0f);
                 GLES20.glUniform4f(ai,m.reflection?1f:0f,m.rim?1f:0f,m.press,m.angle);
-                GLES20.glUniform4f(ac,useBlur?m.blur:0f,m.fusion?1f:0f,m.caustic,m.separation);
+                GLES20.glUniform4f(ac,useBlur?m.blur:0f,liveSource==null&&m.fusion?1f:0f,m.caustic,m.separation);
+                GLES20.glUniform3f(liveUniform,liveSource==null?0f:1f,liveSelectionCenter,liveSelectionWidth);
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE1);
                 // Distinct sampler units required even with blur disabled.
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,useBlur?blurTextures[1]:0);
@@ -605,6 +670,7 @@ final class LegacyGlassSession {
                 releaseOutputIfOwned();
             }
             glThread.quitSafely();
+            if(liveSource!=null)ui.post(()->{liveNode=null;liveSource.released();});
         }
     }
 

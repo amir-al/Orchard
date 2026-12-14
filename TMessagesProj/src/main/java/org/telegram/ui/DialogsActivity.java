@@ -1826,6 +1826,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         @Override
         protected void dispatchDraw(Canvas canvas) {
+            if(!orchardGlassRecording) orchardGlassRevision++;
             canvas.save();
             if (rightFragmentOpenedProgress > 0) {
                 canvas.clipRect(0, 0, AndroidUtilities.lerp(getMeasuredWidth(), dp(RightSlidingDialogContainer.getRightPaddingSize()), rightFragmentOpenedProgress), getMeasuredHeight());
@@ -4549,6 +4550,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
                 @Override
                 public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
+                    if(dx!=0||dy!=0)orchardGlassRevision++;
                     viewPage.dialogsItemAnimator.onListScroll(-dy);
                     int firstVisiblePosition = -1;
                     int lastVisiblePosition = -1;
@@ -14398,6 +14400,26 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
 
     private IBlur3Capture iBlur3Capture;
+    private int orchardGlassRevision;
+    private boolean orchardGlassRecording;
+
+    public int getOrchardGlassRevision() { return orchardGlassRevision; }
+    public boolean canCaptureOrchardGlass() {
+        return iBlur3Capture!=null && fragmentView!=null && !isPaused && !searching && !searchIsShowed && !onlySelect && !inPreviewMode
+                && rightSlidingDialogContainer!=null && !rightSlidingDialogContainer.hasFragment();
+    }
+    /** Reuses the native list-only capture; excludes the navigation layer and other windows. UI thread only. */
+    public boolean captureOrchardGlass(Canvas canvas, RectF region) {
+        if(!canCaptureOrchardGlass() || orchardGlassRecording || !canvas.isHardwareAccelerated())return false;
+        orchardGlassRecording=true;
+        int save=canvas.save();
+        try {
+            canvas.clipRect(region);
+            canvas.drawColor(getThemedColor(Theme.key_windowBackgroundWhite));
+            iBlur3Capture.capture(canvas,region);
+            return true;
+        } finally { canvas.restoreToCount(save); orchardGlassRecording=false; }
+    }
 
     private final ArrayList<RectF> iBlur3Positions = new ArrayList<>();
     private final RectF iBlur3PositionActionBar = new RectF();

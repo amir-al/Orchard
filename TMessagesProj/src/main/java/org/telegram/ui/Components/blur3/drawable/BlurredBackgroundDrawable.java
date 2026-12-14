@@ -814,8 +814,14 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
 
     /* Drawing */
 
+    private boolean orchardLiveReplacement;
+    public void setOrchardLiveReplacement(boolean value) {
+        if(orchardLiveReplacement!=value) { orchardLiveReplacement=value; invalidateSelf(); }
+    }
+
     @Override
     public void draw(@NonNull Canvas canvas) {
+        if(orchardLiveReplacement)return;
         checkThemeColors();
         checkGlassSettings();
         if (boundProps.boundsWithPadding.isEmpty()) {

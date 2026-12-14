@@ -281,6 +281,12 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         }
     }
 
+    public void getOrchardSelectedBounds(android.graphics.RectF out) {
+        View selected=findSelectedTab();
+        if(selected==null || drawCustomSelector) { out.setEmpty(); return; }
+        out.set(selected.getX(),selected.getY(),selected.getX()+selected.getWidth(),selected.getY()+selected.getHeight());
+    }
+
     private View findSelectedTab() {
         for (int a = 0, N = getChildCount(); a < N; a++) {
             final View child = getChildAt(a);
