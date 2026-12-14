@@ -1,6 +1,6 @@
 # Building the fork
 
-The workflow **Build Orchard Messenger APKs** builds the standalone Android release on every push to `local-features`. It keeps the stable application ID `uz.unnarsx.cherrygram.fork` and uses the upstream SDK 36, NDK 27.2.12479018, CMake 3.22.1, Gradle 9.9.2 and Java 17. Its outputs are arm64-v8a, armeabi-v7a and universal APKs (as emitted by Gradle), plus SHA-256 checksums.
+The workflow **Build Orchard Messenger APKs** runs fast managed-source validation on every push to `local-features`. To request APK assembly, open Actions → Build Orchard Messenger APKs → Run workflow, choose branch `local-features` and mode `arm64` or `full`. It keeps the stable application ID `uz.unnarsx.cherrygram.fork` and uses the upstream SDK 36, NDK 27.2.12479018, CMake 3.22.1, Gradle 9.9.2 and Java 17. Its outputs are arm64-v8a, armeabi-v7a and universal APKs (as emitted by Gradle), plus SHA-256 checksums.
 
 ## Private configuration
 
@@ -27,7 +27,7 @@ If running a manual workflow from the Actions page, note GitHub requires workflo
 
 ## Automatic compile check
 
-When the release secrets are missing, Actions now uses a CI-only copy of the upstream reproducible-build template, with additional declarations required by the current public source, and a disposable key. This mode checks compilation and APK packaging but deliberately does **not** upload an APK. It is not a usable app configuration. A real release still needs a complete, compatible Extra.kt and your permanent signing key. Never reuse the disposable CI key. The public source also contains private-configuration-dependent account checks; the CI template is not an audited replacement for that configuration.
+When the release secrets are missing, Actions now uses a CI-only copy of the upstream reproducible-build template, with additional declarations required by the current public source, and a disposable key. In fast mode this checks managed-source compilation only; in ARM64 or full mode it also checks APK packaging. Neither placeholder mode uploads an APK. It is not a usable app configuration. A real release still needs a complete, compatible Extra.kt and your permanent signing key. Never reuse the disposable CI key. The public source also contains private-configuration-dependent account checks; the CI template is not an audited replacement for that configuration.
 
 ## Creating your own signing key
 
@@ -48,4 +48,16 @@ The main upstream branch references unpublished native source directories (`jni/
 
 The published reproducible source at upstream commit `8782f154836876fad2950ad4a818b2cfde5fad56` contains interface-only replacements for the alternate message menus, filters, bottom folders, advanced CameraX and main tabs preview. Orchard uses the maintainer's public compatibility files and matching callers, not the missing private code. The unavailable menu, filtering and bottom-folder controls explain this limitation; the regular Telegram camera remains available. Do not interpret the removed donation gates as implementations of these features. The public variants also omit the private remote command, account wipe and signature-dependent proxy manipulation paths. This is not a comprehensive security review.
 
-CI compiles the library's Kotlin and Java tasks before invoking full APK assembly, so managed-source errors can be diagnosed without spending time on the native build first. Gradle caching is enabled only for placeholder compile checks, not for builds using private configuration.
+## Fast development builds
+
+| Mode | Trigger | Scope |
+|---|---|---|
+| fast | Every push; optional manual run | Kotlin/Java compilation; no explicit native assembly, APK verification or upload |
+| arm64 | Manual | Managed compilation, then only arm64-v8a standalone APK |
+| full | Manual | Managed compilation, then normal arm64-v8a, armeabi-v7a and universal APK outputs |
+
+Both APK modes require complete release configuration for artifact upload; without it they validate packaging only. Fast checks always use synthetic configuration even when release secrets are present. Full release builds retain the original signing and package checks.
+
+CI reuses a Gradle daemon across invocations, enables build and dependency caching for public placeholder validation, skips already installed SDK packages, and only installs additional native tools for APK modes. The retry helper retries HTTP 429 dependency failures at most twice; genuine compilation failures stop immediately. The fast mode holds the version code at its base value to avoid unnecessary cache invalidation; Git commit and build-date metadata can still invalidate tasks. Full builds may remain expensive. Actual speed and the task graph must be measured in CI, not inferred from the workflow alone.
+
+A green fast check does not imply a usable APK or runtime feature correctness. Use ARM64 for quicker real-device testing on compatible devices; use full for the final multi-ABI release. The other ABI remains supported.

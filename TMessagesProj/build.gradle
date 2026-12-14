@@ -214,6 +214,10 @@ android {
     }
 
     defaultConfig {
+        // Optional single-ABI CI build; normal builds retain upstream defaults.
+        if (project.findProperty('ORCHARD_ARM64_ONLY') == 'true') {
+            ndk { abiFilters 'arm64-v8a' }
+        }
         minSdk 24
 
         vectorDrawables.generatedDensities = ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi']

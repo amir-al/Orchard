@@ -5,7 +5,7 @@ This is an unofficial fork of the original [Telegram App for Android](https://gi
 
 This repository is an experimental independent fork, not an official Telegram or Cherrygram repository.
 
-**Public source limitations:** The iOS-style and compact message menus, local message filtering, bottom folders and advanced CameraX code are not implemented in the published source. The public-build compatibility files allow compilation without claiming those features work. No installable APK has been verified.
+**Public source limitations:** The iOS-style and compact message menus, local message filtering, bottom folders and advanced CameraX code are not implemented in the published source. The public-build compatibility files preserve extension points for future independent Orchard implementations; they are not functional yet. These features remain on the [development roadmap](FEATURE_ROADMAP.md), not removed from the project. No installable APK has been verified.
 
 ## Current Maintainers
 

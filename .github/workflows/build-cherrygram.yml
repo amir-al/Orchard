@@ -5,6 +5,11 @@ on:
     branches: [local-features]
   workflow_dispatch:
     inputs:
+      mode:
+        description: 'Fast source check, ARM64 APK, or all supported APKs'
+        type: choice
+        options: [fast, arm64, full]
+        default: fast
       version_code:
         description: 'Optional base APP_VERSION_CODE (APK version code is ten times this)'
         required: false
@@ -19,10 +24,12 @@ concurrency:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/local-features'
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
       CHERRYGRAM_PACKAGE: uz.unnarsx.cherrygram.fork
+      BUILD_MODE: ${{ inputs.mode || 'fast' }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -50,12 +57,16 @@ jobs:
           set -euo pipefail
           umask 077
           missing=0
-          for name in EXTRA KEYSTORE GOOGLE_SERVICES CHERRYGRAM_STORE_PASSWORD CHERRYGRAM_KEY_ALIAS CHERRYGRAM_KEY_PASSWORD; do
-            if [[ -z "${!name}" ]]; then
-              echo "::notice::Missing release configuration: $name"
-              missing=1
-            fi
-          done
+          if [[ "$BUILD_MODE" == fast ]]; then
+            missing=1
+          else
+            for name in EXTRA KEYSTORE GOOGLE_SERVICES CHERRYGRAM_STORE_PASSWORD CHERRYGRAM_KEY_ALIAS CHERRYGRAM_KEY_PASSWORD; do
+              if [[ -z "${!name}" ]]; then
+                echo "::notice::Missing release configuration: $name"
+                missing=1
+              fi
+            done
+          fi
           if [[ "$missing" == 0 ]]; then
             printf '%s' "$EXTRA" | base64 --decode > TMessagesProj/src/main/java/uz/unnarsx/cherrygram/Extra.kt
             printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/cherrygram.jks"
@@ -70,7 +81,7 @@ jobs:
             CHERRYGRAM_KEY_ALIAS=ci-only
             keytool -genkeypair -keystore "$RUNNER_TEMP/cherrygram.jks" -storetype PKCS12 -storepass "$CHERRYGRAM_STORE_PASSWORD" -keypass "$CHERRYGRAM_KEY_PASSWORD" -alias "$CHERRYGRAM_KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 2 -dname "CN=CI compile check"
             echo "release=false" >> "$GITHUB_OUTPUT"
-            echo "## Compile check only: private configuration is missing" >> "$GITHUB_STEP_SUMMARY"
+            echo "## Non-release validation ($BUILD_MODE)" >> "$GITHUB_STEP_SUMMARY"
             echo "The build uses temporary signing and placeholder application configuration. No installable APK will be published." >> "$GITHUB_STEP_SUMMARY"
           fi
           {
@@ -95,10 +106,26 @@ jobs:
             sdkmanager_path=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager -print | sort -V | tail -n 1)
           fi
           test -x "$sdkmanager_path"
-          (set +o pipefail; yes | "$sdkmanager_path" --sdk_root="$ANDROID_HOME" --licenses)
-          "$sdkmanager_path" --sdk_root="$ANDROID_HOME" "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018" "cmake;3.22.1" "platform-tools"
-          sudo apt-get update
-          sudo apt-get install -y nasm yasm ninja-build meson pkg-config
+          packages=()
+          [[ -d "$ANDROID_HOME/platforms/android-36" ]] || packages+=("platforms;android-36")
+          [[ -d "$ANDROID_HOME/build-tools/36.0.0" ]] || packages+=("build-tools;36.0.0")
+          [[ -d "$ANDROID_HOME/ndk/27.2.12479018" ]] || packages+=("ndk;27.2.12479018")
+          [[ -d "$ANDROID_HOME/cmake/3.22.1" ]] || packages+=("cmake;3.22.1")
+          [[ -x "$ANDROID_HOME/platform-tools/adb" ]] || packages+=("platform-tools")
+          if (( ${#packages[@]} )); then
+            (set +o pipefail; yes | "$sdkmanager_path" --sdk_root="$ANDROID_HOME" --licenses)
+            "$sdkmanager_path" --sdk_root="$ANDROID_HOME" "${packages[@]}"
+          fi
+          if [[ "$BUILD_MODE" != fast ]]; then
+            missing_tools=()
+            for pair in nasm:nasm yasm:yasm ninja:ninja-build meson:meson pkg-config:pkg-config; do
+              command -v "${pair%%:*}" >/dev/null || missing_tools+=("${pair#*:}")
+            done
+            if (( ${#missing_tools[@]} )); then
+              sudo apt-get update
+              sudo apt-get install -y "${missing_tools[@]}"
+            fi
+          fi
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -113,7 +140,11 @@ jobs:
         run: |
           set -euo pipefail
           base_version=$(sed -n 's/^APP_VERSION_CODE=//p' gradle.properties)
-          version="${REQUESTED_VERSION:-$((base_version + GITHUB_RUN_NUMBER))}"
+          if [[ "$BUILD_MODE" == fast ]]; then
+            version="$base_version"
+          else
+            version="${REQUESTED_VERSION:-$((base_version + GITHUB_RUN_NUMBER))}"
+          fi
           [[ "$version" =~ ^[0-9]+$ ]]
           if (( version < base_version )); then
             echo "::error::Version code cannot be lower than the upstream version."
@@ -121,19 +152,33 @@ jobs:
           fi
           echo "ORCHARD_VERSION_CODE=$version" >> "$GITHUB_ENV"
 
-      - name: Compile Kotlin and Java before native assembly
+      - name: Compile Kotlin and Java (fast validation)
+        env:
+          RELEASE_BUILD: ${{ steps.config.outputs.release }}
         shell: bash
         run: |
           set -euo pipefail
-          bash ./gradlew --no-daemon --no-parallel --max-workers=2 --console=plain :TMessagesProj:compileStandaloneKotlin :TMessagesProj:compileStandaloneJavaWithJavac -PAPP_PACKAGE="$CHERRYGRAM_PACKAGE" -PAPP_VERSION_CODE="$ORCHARD_VERSION_CODE" --stacktrace
+          cache_flag=--build-cache
+          [[ "$RELEASE_BUILD" != true ]] || cache_flag=--no-build-cache
+          abi_args=()
+          [[ "$BUILD_MODE" != arm64 ]] || abi_args+=(-PORCHARD_ARM64_ONLY=true)
+          bash .github/ci/run-gradle.sh bash ./gradlew --daemon --parallel --max-workers=2 "$cache_flag" --console=plain :TMessagesProj:compileStandaloneKotlin :TMessagesProj:compileStandaloneJavaWithJavac -PAPP_PACKAGE="$CHERRYGRAM_PACKAGE" -PAPP_VERSION_CODE="$ORCHARD_VERSION_CODE" "${abi_args[@]}" --stacktrace
 
       - name: Assemble standalone release APKs
+        if: env.BUILD_MODE != 'fast'
+        env:
+          RELEASE_BUILD: ${{ steps.config.outputs.release }}
         shell: bash
         run: |
           set -euo pipefail
-          bash ./gradlew --no-daemon --max-workers=2 --console=plain :TMessagesProj_AppStandalone:assembleAfatStandalone -PAPP_PACKAGE="$CHERRYGRAM_PACKAGE" -PAPP_VERSION_CODE="$ORCHARD_VERSION_CODE" -x :TMessagesProj_AppStandalone:sendApk --stacktrace
+          cache_flag=--build-cache
+          [[ "$RELEASE_BUILD" != true ]] || cache_flag=--no-build-cache
+          abi_args=()
+          [[ "$BUILD_MODE" != arm64 ]] || abi_args+=(-PORCHARD_ARM64_ONLY=true)
+          bash .github/ci/run-gradle.sh bash ./gradlew --daemon --parallel --max-workers=2 "$cache_flag" --console=plain :TMessagesProj_AppStandalone:assembleAfatStandalone -PAPP_PACKAGE="$CHERRYGRAM_PACKAGE" -PAPP_VERSION_CODE="$ORCHARD_VERSION_CODE" "${abi_args[@]}" -x :TMessagesProj_AppStandalone:sendApk --stacktrace
 
       - name: Verify package and signing
+        if: env.BUILD_MODE != 'fast'
         shell: bash
         run: |
           set -euo pipefail
@@ -157,13 +202,18 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Report compile-check result
+      - name: Report validation result
         if: success() && steps.config.outputs.release == 'false'
         shell: bash
-        run: echo "Compilation and APK package verification succeeded. No APK published because this was a compile check." >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          if [[ "$BUILD_MODE" == fast ]]; then
+            echo "Kotlin/Java validation succeeded. Full native assembly, APK verification and runtime tests were not performed." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Compilation and APK package verification succeeded. No APK published because release configuration was not supplied." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Remove temporary private configuration
         if: always()
         shell: bash
         run: |
-          rm -f "$RUNNER_TEMP/cherrygram.jks" "$RUNNER_TEMP/google-services.json" TMessagesProj/src/main/java/uz/unnarsx/cherrygram/Extra.kt secrets_for_ci.env
+          rm -f "$RUNNER_TEMP/cherrygram.jks" "$RUNNER_TEMP/google-services.json" TMessagesProj/src/main/java/uz/unnarsx/cherrygram/Extra.kt secrets_for_ci.env TMessagesProj/google-services.json TMessagesProj/src/google-services.json TMessagesProj_AppStandalone/google-services.json
