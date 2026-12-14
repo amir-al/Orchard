@@ -28,6 +28,8 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.FloatBuffer;
 import java.util.Locale;
+import java.util.Arrays;
+import android.util.Log;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -51,6 +53,33 @@ final class LegacyGlassSession {
     private final AtomicInteger latest;
     private final GlassFrameGate gate = new GlassFrameGate();
     private volatile boolean glass;
+    private final AtomicBoolean requestPosted = new AtomicBoolean();
+    private final AtomicInteger requested = new AtomicInteger();
+    private volatile Material material = new Material(2, 0.85f, 0.65f, 0.7f, 0.9f, 0.32f, 0);
+    private int advancedProgram, aq, am, ast;
+    private int advancedPosition, advancedTransform, advancedDimensions, advancedInputSize, advancedEnabled;
+    private int completedCount, lastReportedRequests, lastReportedCompleted;
+    private long lastReportNs, windowStartNs;
+    private final double[] deliveries = new double[240];
+    private int sampleCount;
+    private double producerMs, consumeMs, swapMs, recordMs, submitMs, sumProducer, sumConsume, sumSwap, sumRecord, sumSubmit;
+    private String glVersion = "unknown";
+    private String advancedError = "";
+    private int hwuiResult;
+
+    static final class Material {
+        final int quality, selection;
+        final float refraction, blur, dispersion, light, tint;
+        Material(int quality,float refraction,float blur,float dispersion,float light,float tint,int selection) {
+            this.quality=quality; this.refraction=refraction; this.blur=blur; this.dispersion=dispersion;
+            this.light=light; this.tint=tint; this.selection=selection;
+        }
+    }
+
+    void setMaterial(Material value) {
+        material = value;
+        if (!closing.get() && gl != null) gl.post(this::redraw);
+    }
     private final int captureWidth, captureHeight;
     private int width, height;
     private boolean ready, stopping, hasFrame;
@@ -96,7 +125,11 @@ final class LegacyGlassSession {
 
     void request(int revision) {
         latest.set(revision);
-        if (!closing.get() && gl != null) gl.post(this::submit);
+        requested.incrementAndGet();
+        if (!closing.get() && gl != null && requestPosted.compareAndSet(false,true)) gl.post(() -> {
+            requestPosted.set(false);
+            submit();
+        });
     }
 
     void setGlass(boolean enabled) {
@@ -156,12 +189,27 @@ final class LegacyGlassSession {
             require(extensions != null && (" " + extensions + " ").contains(" GL_OES_EGL_image_external "),
                     "External texture extension unavailable");
             gpu = GLES20.glGetString(GLES20.GL_RENDERER);
+            glVersion = GLES20.glGetString(GLES20.GL_VERSION);
             program = link(GlassShaders.VERTEX, GlassShaders.FRAGMENT);
             position = GLES20.glGetAttribLocation(program, "aPosition");
             transform = GLES20.glGetUniformLocation(program, "uTransform");
             dimensions = GLES20.glGetUniformLocation(program, "uSize");
             inputSize = GLES20.glGetUniformLocation(program, "uInputSize");
             enabled = GLES20.glGetUniformLocation(program, "uEnabled");
+            try {
+                advancedProgram = link(GlassShaders.VERTEX, GlassShaders.ADVANCED);
+                advancedPosition = GLES20.glGetAttribLocation(advancedProgram,"aPosition");
+                advancedTransform = GLES20.glGetUniformLocation(advancedProgram,"uTransform");
+                advancedDimensions = GLES20.glGetUniformLocation(advancedProgram,"uSize");
+                advancedInputSize = GLES20.glGetUniformLocation(advancedProgram,"uInputSize");
+                advancedEnabled = GLES20.glGetUniformLocation(advancedProgram,"uEnabled");
+                aq = GLES20.glGetUniformLocation(advancedProgram,"uQuality");
+                am = GLES20.glGetUniformLocation(advancedProgram,"uMaterial");
+                ast = GLES20.glGetUniformLocation(advancedProgram,"uStyle");
+            } catch (RuntimeException e) {
+                advancedError = "Advanced shader unavailable: " + e.getMessage();
+                Log.w("OrchardGlass", advancedError);
+            }
             int[] ids = new int[1];
             GLES20.glGenTextures(1, ids, 0);
             textureId = ids[0];
@@ -210,6 +258,7 @@ final class LegacyGlassSession {
         try {
             // The same callback contract as Telegram blur3, but a thread-owned
             // synthetic scene. View traversal on this worker would be unsafe.
+            final long producerStart = System.nanoTime();
             IBlur3Capture source = (canvas, region) -> drawScene(canvas, revision);
             RecordingCanvas canvas = node.beginRecording(captureWidth, captureHeight);
             try {
@@ -217,8 +266,14 @@ final class LegacyGlassSession {
             } finally {
                 node.endRecording();
             }
+            final long recorded = System.nanoTime();
             int result = renderer.createRenderRequest().setWaitForPresent(false).syncAndDraw();
+            final long submitted = System.nanoTime();
             gl.post(() -> {
+                producerMs = (submitted - producerStart)/1e6;
+                recordMs = (recorded-producerStart)/1e6;
+                submitMs = (submitted-recorded)/1e6;
+                hwuiResult = result;
                 if (closing.get()) return;
                 int fatal = HardwareRenderer.SYNC_CONTEXT_IS_STOPPED | HardwareRenderer.SYNC_LOST_SURFACE_REWARD_IF_FOUND;
                 if ((result & fatal) != 0) fail("HWUI capture result: " + result);
@@ -233,7 +288,7 @@ final class LegacyGlassSession {
     private void drawScene(Canvas canvas, int revision) {
         canvas.drawColor(0xff203d55);
         float w = captureWidth, h = captureHeight;
-        float offset = (revision % 12) * h / 12f;
+        float offset = (revision % 240) * h / 240f;
         scenePaint.setColor(0xffe6ae63);
         canvas.drawCircle(w * .77f, h * .22f, w * .17f, scenePaint);
         for (int i = -2; i < 10; i++) {
@@ -252,8 +307,10 @@ final class LegacyGlassSession {
         if (input == null) return;
         try {
             // Always drain, including during shutdown while HWUI may still submit.
+            long consumeStart = System.nanoTime();
             input.updateTexImage();
             input.getTransformMatrix(matrix);
+            consumeMs = (System.nanoTime()-consumeStart)/1e6;
             hasFrame = true;
             if (!closing.get()) {
                 redraw();
@@ -266,9 +323,35 @@ final class LegacyGlassSession {
 
     private void completed() {
         gl.removeCallbacks(timeout);
-        double latency = (System.nanoTime() - startedNs) / 1e6;
-        reporter.report(String.format(Locale.US, "%s • capture %d×%d • %.1f ms delivery (not GPU time)",
-                gpu, captureWidth, captureHeight, latency));
+        long now = System.nanoTime();
+        double latency = (now - startedNs) / 1e6;
+        completedCount++;
+        if (windowStartNs == 0) windowStartNs = startedNs;
+        if (sampleCount < deliveries.length) deliveries[sampleCount++] = latency;
+        sumProducer += producerMs; sumConsume += consumeMs; sumSwap += swapMs;
+        sumRecord += recordMs; sumSubmit += submitMs;
+        if (lastReportNs == 0 || now - lastReportNs >= 1000000000L) {
+            double elapsed = Math.max(0.001,(now-windowStartNs)/1e9);
+            int req = requested.get();
+            int delta = completedCount-lastReportedCompleted;
+            int requestDelta = req-lastReportedRequests;
+            Arrays.sort(deliveries,0,sampleCount);
+            double p50 = deliveries[(sampleCount-1)/2];
+            double p95 = deliveries[Math.max(0,(int)Math.ceil(sampleCount*0.95)-1)];
+            Material m = material;
+            String report = String.format(Locale.US,
+                    "%s | %s\nCapture %d×%d → %d×%d | %s\nDelivery last %.1f / p50 %.1f / p95 %.1f / max %.1f ms\nProducer avg %.2f (record %.2f / submit %.2f) ms | consume %.2f | swap %.2f ms\nCompleted %.1f/s | requested %d / completed %d in window | HWUI %d | total %d\nMaterial q%d R%.2f B%.2f D%.2f L%.2f T%.2f",
+                    gpu,glVersion,captureWidth,captureHeight,width,height,
+                    advancedProgram!=0 && m.quality>0 ? "advanced" : "reference",
+                    latency,p50,p95,deliveries[sampleCount-1],sumProducer/delta,sumRecord/delta,sumSubmit/delta,
+                    sumConsume/delta,sumSwap/delta,delta/elapsed,requestDelta,delta,hwuiResult,completedCount,
+                    m.quality,m.refraction,m.blur,m.dispersion,m.light,m.tint);
+            if (!advancedError.isEmpty()) report += "\n"+advancedError;
+            reporter.report(report);
+            Log.i("OrchardGlass",report);
+            lastReportNs=now; windowStartNs=now; lastReportedRequests=req; lastReportedCompleted=completedCount;
+            sampleCount=0; sumProducer=sumConsume=sumSwap=sumRecord=sumSubmit=0;
+        }
         submit(); // coalesce requests to the latest revision
     }
 
@@ -276,20 +359,31 @@ final class LegacyGlassSession {
         if (closing.get() || !hasFrame || program == 0) return;
         try {
             GLES20.glViewport(0, 0, width, height);
-            GLES20.glUseProgram(program);
+            Material m = material;
+            boolean useAdvanced = advancedProgram != 0 && m.quality > 0;
+            int drawProgram = useAdvanced ? advancedProgram : program;
+            int drawPosition = useAdvanced ? advancedPosition : position;
+            GLES20.glUseProgram(drawProgram);
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
             GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textureId);
-            GLES20.glUniformMatrix4fv(transform, 1, false, matrix, 0);
-            GLES20.glUniform2f(dimensions, width, height);
-            GLES20.glUniform2f(inputSize, captureWidth, captureHeight);
-            GLES20.glUniform1f(enabled, glass ? 1f : 0f);
+            GLES20.glUniformMatrix4fv(useAdvanced ? advancedTransform : transform, 1, false, matrix, 0);
+            GLES20.glUniform2f(useAdvanced ? advancedDimensions : dimensions, width, height);
+            GLES20.glUniform2f(useAdvanced ? advancedInputSize : inputSize, captureWidth, captureHeight);
+            GLES20.glUniform1f(useAdvanced ? advancedEnabled : enabled, glass ? 1f : 0f);
+            if (useAdvanced) {
+                GLES20.glUniform1f(aq,m.quality);
+                GLES20.glUniform4f(am,m.refraction,m.blur,m.dispersion,m.light);
+                GLES20.glUniform2f(ast,m.tint,m.selection);
+            }
             quad.position(0);
-            GLES20.glEnableVertexAttribArray(position);
-            GLES20.glVertexAttribPointer(position, 2, GLES20.GL_FLOAT, false, 0, quad);
+            GLES20.glEnableVertexAttribArray(drawPosition);
+            GLES20.glVertexAttribPointer(drawPosition, 2, GLES20.GL_FLOAT, false, 0, quad);
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
-            GLES20.glDisableVertexAttribArray(position);
+            GLES20.glDisableVertexAttribArray(drawPosition);
             require(GLES20.glGetError() == GLES20.GL_NO_ERROR, "GL drawing error");
+            long swapStart=System.nanoTime();
             require(EGL14.eglSwapBuffers(display, window), "EGL swap");
+            swapMs=(System.nanoTime()-swapStart)/1e6;
         } catch (RuntimeException e) {
             fail("Composition: " + e.getMessage());
         }
@@ -297,6 +391,7 @@ final class LegacyGlassSession {
 
     private void fail(String message) {
         if (closing.compareAndSet(false, true)) {
+            Log.e("OrchardGlass",message);
             reporter.report("Glass unavailable: " + message + ". Close the lab to return to the normal UI.");
         }
         shutdown();
@@ -331,6 +426,7 @@ final class LegacyGlassSession {
             if (inputSurface != null) { inputSurface.release(); inputSurface = null; }
             if (context != EGL14.EGL_NO_CONTEXT && window != EGL14.EGL_NO_SURFACE) {
                 if (program != 0) GLES20.glDeleteProgram(program);
+                if (advancedProgram != 0) GLES20.glDeleteProgram(advancedProgram);
                 if (textureId != 0) GLES20.glDeleteTextures(1, new int[]{textureId}, 0);
             }
         } finally {
