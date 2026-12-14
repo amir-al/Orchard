@@ -1,0 +1,28 @@
+# Registration on the default branch makes manual dispatch available.
+# Select local-features in the Run workflow branch picker to execute its build workflow.
+name: Build Orchard Messenger APKs
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Fast source check, ARM64 APK, or all supported APKs'
+        type: choice
+        options: [fast, arm64, full]
+        default: fast
+      version_code:
+        description: 'Optional base APP_VERSION_CODE (APK version code is ten times this)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  select-development-branch:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require the Orchard development branch
+        run: |
+          echo "::error::Select local-features in the Run workflow branch picker. The main branch is only a reference snapshot."
+          exit 1
