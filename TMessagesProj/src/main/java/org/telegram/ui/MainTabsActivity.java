@@ -444,6 +444,12 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     @Override
+    public void clearViews() {
+        stopOrchardLiveTabs();
+        super.clearViews();
+    }
+
+    @Override
     public View createView(Context context) {
         stopOrchardLiveTabs();
         final List<MainTabsManager.TabType> newTabTypes = MainTabsManager.INSTANCE.getEnabledTabTypes(currentAccount);

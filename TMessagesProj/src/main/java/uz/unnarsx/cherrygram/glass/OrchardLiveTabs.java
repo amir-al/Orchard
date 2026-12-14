@@ -10,6 +10,7 @@ import android.view.View;
 import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 import androidx.annotation.RequiresApi;
+import java.lang.ref.WeakReference;
 import org.telegram.ui.DialogsActivity;
 import org.telegram.ui.MainTabsLayout;
 import org.telegram.ui.Components.chat.ViewPositionWatcher;
@@ -33,7 +34,23 @@ public final class OrchardLiveTabs {
     private float lastX,lastY,lastCenter,lastWidth;
     private int width,height;
     private boolean active,posted,retiring,failed;
-    private final ViewTreeObserver.OnPreDrawListener preDraw=()->{ schedule(); return true; };
+    // Main-thread lease: no overlapping live HWUI/EGL sessions even across fragment recreation.
+    private static OrchardLiveTabs owner;
+    private static WeakReference<OrchardLiveTabs> waiting=new WeakReference<>(null);
+    private final ViewTreeObserver.OnPreDrawListener preDraw=()->{
+        if(texture!=null && (!eligible(page)||source.get()!=page)) {
+            texture.setAlpha(0f);
+            fallback.setOrchardLiveReplacement(false);
+        }
+        schedule(); return true;
+    };
+    private void releaseLease() {
+        if(owner!=this)return;
+        owner=null;
+        OrchardLiveTabs next=waiting.get();
+        waiting.clear();
+        if(next!=null)next.schedule();
+    }
     private final Runnable updateTask=()->{posted=false;update();};
     public OrchardLiveTabs(FrameLayout root,FrameLayout wrapper,MainTabsLayout tabs,
                            BlurredBackgroundDrawable fallback,int inset,Source source) {
@@ -77,7 +94,11 @@ public final class OrchardLiveTabs {
         int w=Math.round(local.width()),h=Math.round(local.height());
         if(w<=2||h<=2)return;
         if(texture!=null&&(page!=current||width!=w||height!=h)){detach();return;}
-        if(texture==null){attach(current,w,h);return;}
+        if(texture==null){
+            if(owner!=null&&owner!=this){waiting=new WeakReference<>(this);return;}
+            owner=this;
+            attach(current,w,h);return;
+        }
         // Position follows the native wrapper; no layout requests on each scroll.
         float x=local.left,y=local.top;
         texture.setX(x);texture.setY(y);
@@ -85,6 +106,7 @@ public final class OrchardLiveTabs {
         float center=selected.isEmpty()?.5f:Math.max(0,Math.min(1,(selected.centerX()-inset)/w));
         float sw=selected.isEmpty()?0:Math.min(1,selected.width()/w);
         int r=current.getOrchardGlassRevision();
+        if(texture.getAlpha()==0f){detach();schedule();return;}
         if(session!=null && (r!=lastPageRevision||region.left!=lastX||region.top!=lastY||center!=lastCenter||sw!=lastWidth)){
             lastPageRevision=r;lastX=region.left;lastY=region.top;lastCenter=center;lastWidth=sw;
             session.setLiveSelection(center,sw);
@@ -105,7 +127,7 @@ public final class OrchardLiveTabs {
                 if(!active||texture!=target)return;
                 owned=new LegacyGlassSession(surface,tw,th,++revision,true,message->{
                     if(message.startsWith("Glass unavailable"))root.post(()->{
-                        if(texture==target){failed=true;detach();}
+                        if(texture==target){failed=!message.contains("Live source no longer eligible");detach();schedule();}
                     });
                 },new LegacyGlassSession.LiveSource(){
                     @Override public boolean capture(Canvas canvas,int cw,int ch){
@@ -118,7 +140,7 @@ public final class OrchardLiveTabs {
                             return current.captureOrchardGlass(canvas,region);
                         }finally{canvas.restoreToCount(save);}
                     }
-                    @Override public void released(){retiring=false;schedule();}
+                    @Override public void released(){retiring=false;releaseLease();schedule();}
                 });
                 session=owned;
                 lastPageRevision=current.getOrchardGlassRevision();lastX=region.left;lastY=region.top;
@@ -134,12 +156,12 @@ public final class OrchardLiveTabs {
             }
             @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture s){
                 fallback.setOrchardLiveReplacement(false);
-                if(owned==null)return true;
+                if(owned==null){releaseLease();return true;}
                 if(session==owned)session=null;
                 retiring=true;owned.closeAndReleaseOutput();owned=null;return false;
             }
             @Override public void onSurfaceTextureUpdated(SurfaceTexture s){
-                if(active&&texture==target&&eligible(current))fallback.setOrchardLiveReplacement(true);
+                if(active&&texture==target&&texture.getAlpha()>=.999f&&source.get()==current&&eligible(current))fallback.setOrchardLiveReplacement(true);
             }
         });
         // Insert behind the original foreground tab hierarchy, never as a GlassTabView child.
@@ -153,5 +175,6 @@ public final class OrchardLiveTabs {
         LegacyGlassSession oldSession=session;session=null;
         if(oldSession!=null){retiring=true;oldSession.close();}
         if(old!=null)wrapper.removeView(old);
+        if(!retiring)releaseLease();
     }
 }
