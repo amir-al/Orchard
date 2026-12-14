@@ -54,7 +54,7 @@ final class LegacyGlassSession {
     private final int captureWidth, captureHeight;
     private int width, height;
     private boolean ready, stopping, hasFrame;
-    private boolean cleaned, outputDestroyed; // synchronized on this
+    private boolean cleaned, outputDestroyed, outputReleased; // synchronized on this
     private final float[] matrix = new float[16];
     private final FloatBuffer quad = ByteBuffer.allocateDirect(8 * 4)
             .order(ByteOrder.nativeOrder()).asFloatBuffer();
@@ -119,7 +119,14 @@ final class LegacyGlassSession {
     synchronized void closeAndReleaseOutput() {
         outputDestroyed = true;
         close();
-        if (cleaned) output.release();
+        releaseOutputIfOwned();
+    }
+
+    private synchronized void releaseOutputIfOwned() {
+        if (cleaned && outputDestroyed && !outputReleased) {
+            outputReleased = true;
+            output.release();
+        }
     }
 
     private void init() {
@@ -144,6 +151,7 @@ final class LegacyGlassSession {
                     new int[]{EGL14.EGL_NONE}, 0);
             require(window != EGL14.EGL_NO_SURFACE, "EGL output");
             require(EGL14.eglMakeCurrent(display, window, window, context), "EGL current");
+            // Do not change global HWUI settings or EGL swap interval for the app.
             String extensions = GLES20.glGetString(GLES20.GL_EXTENSIONS);
             require(extensions != null && (" " + extensions + " ").contains(" GL_OES_EGL_image_external "),
                     "External texture extension unavailable");
@@ -335,7 +343,7 @@ final class LegacyGlassSession {
             }
             synchronized (this) {
                 cleaned = true;
-                if (outputDestroyed) output.release();
+                releaseOutputIfOwned();
             }
             glThread.quitSafely();
         }

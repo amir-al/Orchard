@@ -2,7 +2,6 @@
 package uz.unnarsx.cherrygram.glass;
 
 import android.content.Context;
-import android.graphics.Color;
 import android.graphics.SurfaceTexture;
 import android.os.Build;
 import android.view.Gravity;
@@ -21,8 +20,6 @@ import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
-
-import java.util.Locale;
 
 /** Explicitly opt-in, synthetic content only. No chat, window or screen capture. */
 @RequiresApi(29)
