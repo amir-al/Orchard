@@ -2,14 +2,12 @@
 package uz.unnarsx.cherrygram.glass;
 
 import android.app.Activity;
-import android.animation.ValueAnimator;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.animation.OvershootInterpolator;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.os.Build;
@@ -47,7 +45,12 @@ public final class OfflineGlassLabActivity extends Activity {
     private float refraction=.85f, blur=.65f, dispersion=.55f, light=.9f, tint=.32f;
     private float selectedPosition=0f, bevel=.72f, press=0f, angle=2.28f;
     private boolean spectral=true, adaptiveTint=true, nestedLens=true, reflection=true, rim=true, animation=true;
-    private ValueAnimator selectionAnimator;
+    private boolean gaussian=true,fusion=true;
+    private float caustic=.65f,separation=.20f;
+    private boolean springRunning;
+    private long springNanos;
+    private float springVelocity;
+    private final Choreographer.FrameCallback springTick=this::stepSpring;
     private TabOverlay tabOverlay;
     private boolean running;
     private long beginNs, lastTickNs;
@@ -56,29 +59,49 @@ public final class OfflineGlassLabActivity extends Activity {
     private final Choreographer.FrameCallback tick = this::onTick;
 
     private void updateMaterial() {
-        if (session != null) session.setMaterial(new LegacyGlassSession.Material(quality,refraction,blur,dispersion,light,tint,selectedPosition,bevel,spectral,adaptiveTint,nestedLens,reflection,rim,press,angle));
+        if (session != null) session.setMaterial(new LegacyGlassSession.Material(quality,refraction,blur,dispersion,light,tint,selectedPosition,bevel,spectral,adaptiveTint,nestedLens,reflection,rim,press,angle,gaussian,fusion,caustic,separation));
         if(tabOverlay!=null) tabOverlay.invalidate();
+    }
+    // Port of Prismal SpringAnimator.kt (MIT, Saurav Sajeev): damped spring with
+    // <=1/240s semi-implicit integration substeps and demand-driven vsync.
+    private void cancelSpring() {
+        Choreographer.getInstance().removeFrameCallback(springTick);
+        springRunning=false; springNanos=0; springVelocity=0;
     }
     private void select(int tab) {
         selection=tab;
-        if(selectionAnimator!=null) selectionAnimator.cancel();
-        if(!animation || running) { selectedPosition=tab; press=0f; updateMaterial(); return; }
-        selectionAnimator=ValueAnimator.ofFloat(selectedPosition,tab);
-        selectionAnimator.setDuration(330);
-        selectionAnimator.setInterpolator(new OvershootInterpolator(0.8f));
-        selectionAnimator.addUpdateListener(v->{
-            selectedPosition=Math.max(-.08f,Math.min(3.08f,(float)v.getAnimatedValue()));
-            press=(float)Math.sin(Math.PI*v.getAnimatedFraction())*.75f;
-            updateMaterial();
-        });
-        selectionAnimator.start();
+        if(!animation || running) { cancelSpring(); selectedPosition=tab; press=0f; updateMaterial(); return; }
+        if(!springRunning) {
+            springRunning=true; springNanos=0;
+            Choreographer.getInstance().postFrameCallback(springTick);
+        }
+    }
+    private void stepSpring(long now) {
+        if(!active || !springRunning) { cancelSpring(); return; }
+        float dt=springNanos==0?0:Math.min(.048f,Math.max(0,(now-springNanos)/1e9f));
+        springNanos=now;
+        float k=235f, damping=2f*.73f*(float)Math.sqrt(k);
+        while(dt>0) {
+            float step=Math.min(dt,1f/240f);
+            float force=-k*(selectedPosition-selection)-damping*springVelocity;
+            springVelocity+=force*step;
+            selectedPosition+=springVelocity*step;
+            dt-=step;
+        }
+        selectedPosition=Math.max(-.12f,Math.min(3.12f,selectedPosition));
+        press=Math.min(1f,Math.abs(springVelocity)/12f);
+        if(Math.abs(selectedPosition-selection)<.001f && Math.abs(springVelocity)<.01f) {
+            selectedPosition=selection; press=0f; cancelSpring(); updateMaterial(); return;
+        }
+        updateMaterial();
+        Choreographer.getInstance().postFrameCallback(springTick);
     }
 
     /** Native full-resolution text/icons above the shader, never captured. */
     private final class TabOverlay extends View {
         private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final String[] labels={"Chats","Calls","People","Settings"};
-        private final String[] icons={"●","☎","♟","⚙"};
+        private final String[] icons={"●","☎︎","♟","⚙︎"};
         TabOverlay() { super(OfflineGlassLabActivity.this); setContentDescription("Select Chats, Calls, People or Settings"); }
         @Override protected void onDraw(Canvas c) {
             if(!glass || quality==0)return;
@@ -96,6 +119,12 @@ public final class OfflineGlassLabActivity extends Activity {
                 p.setTextSize(Math.min(dp(11),r*.36f));
                 c.drawText(labels[i],cx,cy+r*.45f,p);
                 p.clearShadowLayer();
+            }
+            if(fusion) {
+                float cx=w*.5f+(selectedPosition-1.5f)*w*.22f;
+                float oy=cy-r*(1.12f+separation*1.15f);
+                p.setColor(Color.WHITE); p.setTypeface(Typeface.DEFAULT_BOLD); p.setTextSize(Math.min(dp(20),r*.7f));
+                c.drawText("+",cx,oy+r*.22f,p);
             }
         }
         @Override public boolean onTouchEvent(MotionEvent event) {
@@ -145,7 +174,7 @@ public final class OfflineGlassLabActivity extends Activity {
         reports.addLast(entry);
     }
     private void copyReport() {
-        String text="Orchard Glass Lab v0.3 | "+Build.MODEL+" | Android "+Build.VERSION.RELEASE+" API "+Build.VERSION.SDK_INT+"\nDelivery and CPU-side timings, not GPU duration or displayed FPS.\n"+String.join("\n---\n",reports);
+        String text="Orchard Glass Lab v0.4 | "+Build.MODEL+" | Android "+Build.VERSION.RELEASE+" API "+Build.VERSION.SDK_INT+"\nDelivery and CPU-side timings, not GPU duration or displayed FPS.\n"+String.join("\n---\n",reports);
         ((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Orchard diagnostics",text));
         Toast.makeText(this,"Diagnostics copied",Toast.LENGTH_SHORT).show();
     }
@@ -173,11 +202,11 @@ public final class OfflineGlassLabActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(12), dp(16), dp(12));
         TextView title = new TextView(this);
-        title.setText("Orchard Glass Lab v0.3");
+        title.setText("Orchard Glass Lab v0.4");
         title.setTextSize(24);
         root.addView(title);
         TextView description = new TextView(this);
-        description.setText("Ultra · Prismal + Backdrop + QWEA0 optics. Tap the glass tabs; scroll below for controls.");
+        description.setText("Ultra Max · Gaussian glass, fluid fusion and spring navigation. Tap tabs; scroll for controls.");
         root.addView(description);
         preview = new FrameLayout(this);
         preview.setBackgroundColor(0xff26394b);
@@ -257,7 +286,11 @@ public final class OfflineGlassLabActivity extends Activity {
         option(panel,"Independent selected-tab refraction",nestedLens,v->nestedLens=v);
         option(panel,"Secondary reflection (Ultra)",reflection,v->reflection=v);
         option(panel,"Enhanced opposing rim + shadow",rim,v->rim=v);
-        option(panel,"Elastic tab selection",animation,v->animation=v);
+        option(panel,"Physical spring selection",animation,v->{animation=v;if(!v){cancelSpring();selectedPosition=selection;press=0f;}});
+        option(panel,"Two-pass Gaussian blur (Ultra)",gaussian,v->gaussian=v);
+        option(panel,"Fluid merging lens",fusion,v->fusion=v);
+        slider(panel,"Caustic lighting",caustic,v->caustic=v);
+        slider(panel,"Fusion separation",separation,v->separation=v);
         setContentView(root);
     }
 
@@ -308,7 +341,7 @@ public final class OfflineGlassLabActivity extends Activity {
     @Override protected void onPause() {
         active = false;
         stopBenchmark();
-        if(selectionAnimator!=null) selectionAnimator.cancel();
+        cancelSpring();
         selectedPosition=selection; press=0f;
         if(tabOverlay!=null && preview!=null)preview.removeView(tabOverlay);
         tabOverlay=null;

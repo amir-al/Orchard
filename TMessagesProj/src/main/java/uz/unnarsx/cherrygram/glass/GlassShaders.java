@@ -158,6 +158,8 @@ final class GlassShaders {
             uniform vec2 uStyle; // tint, selection
             uniform vec4 uOptics; // bevel, spectral, adaptive tint, nested lens
             uniform vec4 uInteraction; // reflection, rim enhancement, press, light angle
+            uniform vec4 uCinema; // gaussian blend, fusion, caustic, separation
+            uniform sampler2D uBlurred;
             varying mediump vec2 vUv;
             
             float sdRoundedRectRealistic(vec2 coord, vec2 halfSize, float radius) {
@@ -197,6 +199,9 @@ final class GlassShaders {
             }
             vec3 filtered(vec2 uv, vec2 tap) {
                 vec3 rgb = backdrop(uv);
+                if (uCinema.x > 0.001) {
+                    return mix(rgb,texture2D(uBlurred,clamp(uv,vec2(0.0),vec2(1.0))).rgb,uCinema.x);
+                }
                 if (uMaterial.y > 0.01) {
                     rgb = rgb * 0.40 + (backdrop(uv+vec2(tap.x,0.0)) + backdrop(uv-vec2(tap.x,0.0))
                                      + backdrop(uv+vec2(0.0,tap.y)) + backdrop(uv-vec2(0.0,tap.y))) * 0.15;
@@ -223,6 +228,20 @@ final class GlassShaders {
                             (o.g*0.5+y.g+g.g+c.g)/3.5,
                             (c.b+b.b+p.b)/3.0);
             }
+            // QWEA0 GlassLensRenderer.kt, MIT: polynomial smooth minimum.
+            float sminPoly(float a,float b,float k) {
+                float h=clamp(0.5+0.5*(b-a)/k,0.0,1.0);
+                return mix(b,a,h)-k*h*(1.0-h);
+            }
+            float fusedDistance(vec2 p,vec2 halfSize,float radius) {
+                float d=sdRoundedRectRealistic(p,halfSize,radius);
+                if(uCinema.y>0.5) {
+                    vec2 orb=vec2((uStyle.y-1.5)*halfSize.x*0.5,radius*(1.12+uCinema.w*1.15));
+                    float orbR=radius*(0.62+uInteraction.z*0.08);
+                    d=sminPoly(d,length(p-orb)-orbR,max(radius*0.54,0.0001));
+                }
+                return d;
+            }
             void main() {
                 // All lengths normalized to the shorter display axis to avoid mediump overflow.
                 float unit = max(1.0, min(uSize.x,uSize.y));
@@ -230,7 +249,7 @@ final class GlassShaders {
                 vec2 halfSize = vec2(scale.x * 0.44, min(scale.x * 0.085, scale.y * 0.10));
                 float radius = halfSize.y;
                 vec2 p = (vUv - vec2(0.5, 0.20)) * scale;
-                float d = sdRoundedRectRealistic(p,halfSize,radius);
+                float d = fusedDistance(p,halfSize,radius);
                 float aa = 1.5 / unit;
                 vec3 original = backdrop(vUv);
                 if (uEnabled < 0.5 || d > aa) {
@@ -242,6 +261,13 @@ final class GlassShaders {
                 float edge = max(-d,0.0);
                 float band = max(aa,radius * mix(0.35,0.95,uOptics.x));
                 vec2 outward = gradSdRoundedRectRealistic(p,halfSize,radius);
+                // Evaluate the merged field gradient only close to the secondary lens.
+                if (uCinema.y>0.5 && p.y>radius*0.30) {
+                    vec2 e=vec2(max(aa*0.75,0.0001),0.0);
+                    vec2 n=vec2(fusedDistance(p+e.xy,halfSize,radius)-fusedDistance(p-e.xy,halfSize,radius),
+                                fusedDistance(p+e.yx,halfSize,radius)-fusedDistance(p-e.yx,halfSize,radius));
+                    if(length(n)>0.0001) outward=normalize(n);
+                }
                 float deep = clamp(edge/band,0.0,1.0);
                 float grazing = 1.0-deep;
                 // Prismal circular lens profile and reduced-cost meniscus normal.
@@ -308,6 +334,12 @@ final class GlassShaders {
                     float glow = smoothstep(aa,aa*2.0,edge)*pow(clamp(1.0-(edge-aa*2.0)/max(radius*0.17,aa),0.0,1.0),1.5);
                     color += vec3((hair*0.42*(lobeF+lobeB)+glow*0.11*lobeF)*uMaterial.w);
                 }
+                // Prismal directional caustic approximation and transmitted light, not ray tracing.
+                if (uCinema.z>0.001) {
+                    float causticDot=dot(normalize(vec3(-outward*menCirc,0.45)),Lp);
+                    float caustic=pow(max(causticDot,0.0),7.0)*uCinema.z*grazing;
+                    color+=caustic*vec3(1.0,0.96,0.90)*0.20;
+                }
                 // Independent refracting inner selection, with bounded press deformation.
                 float cell = halfSize.x * 0.5;
                 vec2 selected = p-vec2((uStyle.y-1.5)*cell,0.0);
@@ -321,7 +353,7 @@ final class GlassShaders {
                     vec2 sn = gradSdRoundedRectRealistic(selected,ss,min(sr,ss.x));
                     if (uOptics.w > 0.5) {
                         vec2 innerUv = uv-sn*sg*sg*sr*0.22*uMaterial.x/scale;
-                        color = mix(color,backdrop(innerUv),selectedMask*0.68);
+                        color = mix(color,filtered(innerUv,tap*0.7),selectedMask*0.68);
                     }
                     float selectedRim = selectedMask*(1.0-smoothstep(0.0,aa*2.0,se));
                     float innerLight = 0.35+0.65*abs(dot(sn,lightDir));
@@ -330,6 +362,55 @@ final class GlassShaders {
                 }
                 float coverage = 1.0-smoothstep(-aa,aa,d);
                 gl_FragColor = vec4(mix(original,clamp(color,0.0,1.0),coverage),1.0);
+            }
+            """;
+    // Prismal prismal_blur_h/v.glsl (MIT), adapted for OES input and a 9-tap cap.
+    static final String BLUR_H = """
+            #extension GL_OES_EGL_image_external : require
+            precision mediump float;
+            uniform samplerExternalOES uBackdrop;
+            uniform mat4 uTransform;
+            uniform vec2 uStep;
+            uniform float uSigma;
+            varying mediump vec2 vUv;
+            vec3 sampleSrc(vec2 uv) {
+                return texture2D(uBackdrop,(uTransform*vec4(clamp(uv,0.0,1.0),0.0,1.0)).xy).rgb;
+            }
+            void main() {
+                float s=max(uSigma,0.5);
+                float s2=s*s*2.0;
+                vec3 col=sampleSrc(vUv);
+                float norm=1.0;
+                for(int i=1;i<=4;i++) {
+                    float f=float(i);
+                    float w=exp(-f*f/s2);
+                    vec2 off=f*uStep;
+                    col+=(sampleSrc(vUv+off)+sampleSrc(vUv-off))*w;
+                    norm+=2.0*w;
+                }
+                gl_FragColor=vec4(col/norm,1.0);
+            }
+            """;
+    static final String BLUR_V = """
+            precision mediump float;
+            uniform sampler2D uBackdrop;
+            uniform vec2 uStep;
+            uniform float uSigma;
+            varying mediump vec2 vUv;
+            void main() {
+                float s=max(uSigma,0.5);
+                float s2=s*s*2.0;
+                vec3 col=texture2D(uBackdrop,vUv).rgb;
+                float norm=1.0;
+                for(int i=1;i<=4;i++) {
+                    float f=float(i);
+                    float w=exp(-f*f/s2);
+                    vec2 off=f*uStep;
+                    col+=(texture2D(uBackdrop,clamp(vUv+off,0.0,1.0)).rgb+
+                          texture2D(uBackdrop,clamp(vUv-off,0.0,1.0)).rgb)*w;
+                    norm+=2.0*w;
+                }
+                gl_FragColor=vec4(col/norm,1.0);
             }
             """;
 }

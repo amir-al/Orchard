@@ -57,7 +57,14 @@ final class LegacyGlassSession {
     private final AtomicInteger requested = new AtomicInteger();
     private volatile Material material = new Material(3, 0.85f, 0.65f, 0.55f, 0.9f, 0.32f, 0);
     private final AtomicBoolean redrawPosted = new AtomicBoolean();
-    private int advancedProgram, aq, am, ast, ao, ai;
+    private int advancedProgram, aq, am, ast, ao, ai, ac;
+    private int blurH, blurV, blurWidth, blurHeight;
+    private final int[] blurTextures=new int[2], blurFbos=new int[2];
+    private int hStep,hSigma,hTransform,vStep,vSigma;
+    private boolean blurBroken, blurDirty=true;
+    private float lastBlur=-1f;
+    private double blurSubmitMs;
+    private String blurError="";
     private int advancedPosition, advancedTransform, advancedDimensions, advancedInputSize, advancedEnabled;
     private int completedCount, lastReportedRequests, lastReportedCompleted;
     private long benchmarkStartNs;
@@ -74,12 +81,19 @@ final class LegacyGlassSession {
     static final class Material {
         final int quality;
         final float refraction, blur, dispersion, light, tint, selection, bevel, press, angle;
-        final boolean spectral, adaptiveTint, nestedLens, reflection, rim;
+        final boolean spectral, adaptiveTint, nestedLens, reflection, rim, gaussian, fusion;
+        final float caustic, separation;
         Material(int quality,float refraction,float blur,float dispersion,float light,float tint,int selection) {
             this(quality,refraction,blur,dispersion,light,tint,selection,.72f,true,true,true,true,true,0f,2.28f);
         }
         Material(int quality,float refraction,float blur,float dispersion,float light,float tint,float selection,
                  float bevel,boolean spectral,boolean adaptiveTint,boolean nestedLens,boolean reflection,boolean rim,float press,float angle) {
+            this(quality,refraction,blur,dispersion,light,tint,selection,bevel,spectral,adaptiveTint,nestedLens,reflection,rim,press,angle,true,true,.65f,.20f);
+        }
+        Material(int quality,float refraction,float blur,float dispersion,float light,float tint,float selection,
+                 float bevel,boolean spectral,boolean adaptiveTint,boolean nestedLens,boolean reflection,boolean rim,float press,float angle,
+                 boolean gaussian,boolean fusion,float caustic,float separation) {
+            this.gaussian=gaussian; this.fusion=fusion; this.caustic=caustic; this.separation=separation;
             this.quality=quality; this.refraction=refraction; this.blur=blur; this.dispersion=dispersion;
             this.light=light; this.tint=tint; this.selection=selection; this.bevel=bevel; this.spectral=spectral;
             this.adaptiveTint=adaptiveTint; this.nestedLens=nestedLens; this.reflection=reflection; this.rim=rim;
@@ -256,6 +270,8 @@ final class LegacyGlassSession {
                 ast = GLES20.glGetUniformLocation(advancedProgram,"uStyle");
                 ao = GLES20.glGetUniformLocation(advancedProgram,"uOptics");
                 ai = GLES20.glGetUniformLocation(advancedProgram,"uInteraction");
+                ac = GLES20.glGetUniformLocation(advancedProgram,"uCinema");
+                GLES20.glUniform1i(GLES20.glGetUniformLocation(advancedProgram,"uBlurred"),1);
             } catch (RuntimeException e) {
                 advancedError = "Advanced shader unavailable: " + e.getMessage();
                 Log.w("OrchardGlass", advancedError);
@@ -364,6 +380,7 @@ final class LegacyGlassSession {
             long consumeStart = System.nanoTime();
             input.updateTexImage();
             input.getTransformMatrix(matrix);
+            blurDirty=true;
             consumeMs = (System.nanoTime()-consumeStart)/1e6;
             hasFrame = true;
             if (!closing.get()) {
@@ -401,6 +418,9 @@ final class LegacyGlassSession {
                     sumConsume/delta,sumSwap/delta,delta/elapsed,requestDelta,delta,hwuiResult,completedCount,
                     glass ? "on" : "off",m.quality,m.refraction,m.blur,m.dispersion,m.light,m.tint);
             report += String.format(Locale.US,"\nBevel %.2f | spectrum %s | adaptive tint %s | inner lens %s | reflection %s | rim %s | light angle %.2f",m.bevel,m.spectral,m.adaptiveTint,m.nestedLens,m.reflection,m.rim,m.angle);
+            double p99=deliveries[Math.max(0,(int)Math.ceil(sampleCount*.99)-1)];
+            report += String.format(Locale.US,"\nP99 %.1f ms | Gaussian %s %dx%d | blur submit last %.2f ms | fusion %s | caustic %.2f | separation %.2f",p99,m.gaussian&&!blurBroken&&m.quality==3,blurWidth,blurHeight,blurSubmitMs,m.fusion,m.caustic,m.separation);
+            if(!blurError.isEmpty())report+="\n"+blurError;
             if (!advancedError.isEmpty()) report += "\n"+advancedError;
             reporter.report(report);
             Log.i("OrchardGlass",report);
@@ -411,12 +431,88 @@ final class LegacyGlassSession {
         finishBenchmarkIfIdle();
     }
 
+    // Two reusable downsampled FBOs. Only allocated if high-quality blur is requested.
+    private void initBlur() {
+        blurWidth=Math.max(2,captureWidth/2);
+        blurHeight=Math.max(2,captureHeight/2);
+        blurH=link(GlassShaders.VERTEX,GlassShaders.BLUR_H);
+        hStep=GLES20.glGetUniformLocation(blurH,"uStep");
+        hSigma=GLES20.glGetUniformLocation(blurH,"uSigma");
+        hTransform=GLES20.glGetUniformLocation(blurH,"uTransform");
+        blurV=link(GlassShaders.VERTEX,GlassShaders.BLUR_V);
+        vStep=GLES20.glGetUniformLocation(blurV,"uStep");
+        vSigma=GLES20.glGetUniformLocation(blurV,"uSigma");
+        GLES20.glGenTextures(2,blurTextures,0);
+        GLES20.glGenFramebuffers(2,blurFbos,0);
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+        for(int i=0;i<2;i++) {
+            require(blurTextures[i]!=0 && blurFbos[i]!=0,"Blur resource allocation");
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,blurTextures[i]);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MIN_FILTER,GLES20.GL_LINEAR);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_MAG_FILTER,GLES20.GL_LINEAR);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_S,GLES20.GL_CLAMP_TO_EDGE);
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D,GLES20.GL_TEXTURE_WRAP_T,GLES20.GL_CLAMP_TO_EDGE);
+            GLES20.glTexImage2D(GLES20.GL_TEXTURE_2D,0,GLES20.GL_RGBA,blurWidth,blurHeight,0,GLES20.GL_RGBA,GLES20.GL_UNSIGNED_BYTE,null);
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,blurFbos[i]);
+            GLES20.glFramebufferTexture2D(GLES20.GL_FRAMEBUFFER,GLES20.GL_COLOR_ATTACHMENT0,GLES20.GL_TEXTURE_2D,blurTextures[i],0);
+            require(GLES20.glCheckFramebufferStatus(GLES20.GL_FRAMEBUFFER)==GLES20.GL_FRAMEBUFFER_COMPLETE,"Blur framebuffer incomplete");
+        }
+        require(GLES20.glGetError()==GLES20.GL_NO_ERROR,"Blur allocation GL error");
+    }
+    private void blurQuad() {
+        quad.position(0);
+        GLES20.glEnableVertexAttribArray(0);
+        GLES20.glVertexAttribPointer(0,2,GLES20.GL_FLOAT,false,0,quad);
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);
+        GLES20.glDisableVertexAttribArray(0);
+    }
+    private boolean prepareBlur(Material m,boolean useAdvanced) {
+        blurSubmitMs=0;
+        if(!glass || !useAdvanced || m.quality<3 || !m.gaussian || m.blur<=0.01f || blurBroken) return false;
+        if(!blurDirty && Float.compare(lastBlur,m.blur)==0 && blurV!=0) return true;
+        long start=System.nanoTime();
+        try {
+            if(blurV==0) initBlur();
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,blurFbos[0]);
+            GLES20.glViewport(0,0,blurWidth,blurHeight);
+            GLES20.glUseProgram(blurH);
+            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,textureId);
+            GLES20.glUniformMatrix4fv(hTransform,1,false,matrix,0);
+            float sigma=0.5f+2.0f*m.blur;
+            float stride=0.8f+1.6f*m.blur;
+            GLES20.glUniform2f(hStep,stride/blurWidth,0);
+            GLES20.glUniform1f(hSigma,sigma);
+            blurQuad();
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,blurFbos[1]);
+            GLES20.glUseProgram(blurV);
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,blurTextures[0]);
+            GLES20.glUniform2f(vStep,0,stride/blurHeight);
+            GLES20.glUniform1f(vSigma,sigma);
+            blurQuad();
+            require(GLES20.glGetError()==GLES20.GL_NO_ERROR,"Gaussian pass GL error");
+            blurDirty=false;
+            lastBlur=m.blur;
+            return true;
+        } catch(RuntimeException e) {
+            blurBroken=true;
+            blurError="Gaussian fallback: "+e.getMessage();
+            Log.w("OrchardGlass",blurError);
+            return false;
+        } finally {
+            GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER,0);
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
+            blurSubmitMs=(System.nanoTime()-start)/1e6;
+        }
+    }
+
     private void redraw() {
         if (closing.get() || !hasFrame || program == 0) return;
         try {
-            GLES20.glViewport(0, 0, width, height);
             Material m = material;
             boolean useAdvanced = advancedProgram != 0 && m.quality > 0;
+            boolean useBlur=prepareBlur(m,useAdvanced);
+            GLES20.glViewport(0, 0, width, height);
             int drawProgram = useAdvanced ? advancedProgram : program;
             int drawPosition = useAdvanced ? advancedPosition : position;
             GLES20.glUseProgram(drawProgram);
@@ -432,6 +528,11 @@ final class LegacyGlassSession {
                 GLES20.glUniform2f(ast,m.tint,m.selection);
                 GLES20.glUniform4f(ao,m.bevel,m.spectral?1f:0f,m.adaptiveTint?1f:0f,m.nestedLens?1f:0f);
                 GLES20.glUniform4f(ai,m.reflection?1f:0f,m.rim?1f:0f,m.press,m.angle);
+                GLES20.glUniform4f(ac,useBlur?m.blur:0f,m.fusion?1f:0f,m.caustic,m.separation);
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE1);
+                // Distinct sampler units required even with blur disabled.
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,useBlur?blurTextures[1]:0);
+                GLES20.glActiveTexture(GLES20.GL_TEXTURE0);
             }
             quad.position(0);
             GLES20.glEnableVertexAttribArray(drawPosition);
@@ -485,6 +586,10 @@ final class LegacyGlassSession {
             if (context != EGL14.EGL_NO_CONTEXT && window != EGL14.EGL_NO_SURFACE) {
                 if (program != 0) GLES20.glDeleteProgram(program);
                 if (advancedProgram != 0) GLES20.glDeleteProgram(advancedProgram);
+                if(blurH!=0)GLES20.glDeleteProgram(blurH);
+                if(blurV!=0)GLES20.glDeleteProgram(blurV);
+                GLES20.glDeleteFramebuffers(2,blurFbos,0);
+                GLES20.glDeleteTextures(2,blurTextures,0);
                 if (textureId != 0) GLES20.glDeleteTextures(1, new int[]{textureId}, 0);
             }
         } finally {
