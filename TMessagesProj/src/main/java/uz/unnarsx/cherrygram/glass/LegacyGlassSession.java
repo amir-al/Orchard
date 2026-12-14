@@ -145,8 +145,8 @@ final class LegacyGlassSession {
     private final Paint scenePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF sceneRegion = new RectF();
     private static final String[] SAMPLE_LABELS = {"Orchard • Design team", "Weekend plans", "New messages", "Photo collection", "Liquid glass study", "Family chat", "Travel ideas", "Saved messages"};
-    private final IBlur3Capture syntheticCapture = (canvas, region) -> drawScene(canvas, sceneRevision);
     private int sceneRevision;
+    private final IBlur3Capture syntheticCapture = (canvas, region) -> drawScene(canvas, sceneRevision);
     private final Runnable timeout = () -> fail("Capture timed out");
 
     LegacyGlassSession(SurfaceTexture output, int width, int height, int revision,
