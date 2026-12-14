@@ -9,6 +9,8 @@ The published Cherrygram source has compatibility classes or interfaces rather t
 | Bottom folder navigation | Placeholder | Correct positioning, scroll and inset behavior, orientation and navigation tests |
 | Local message filtering | Placeholder | Local rules, predictable matching, per-chat exclusions and tests; no server changes |
 | Main tabs preview | Placeholder | Accurate preview and edit behavior with persisted settings |
+| Profile gift carousel | Placeholder; normal Telegram gift view used | Independent carousel, accessible gestures and navigation tests |
+| Profile avatar/music effects | Placeholder; normal FrameLayout and audio playback used | Optional effects without altering media playback or touch handling |
 | Advanced CameraX | Placeholder | Device-capability checks, functional camera integration and safe standard-camera fallback |
 
 ## Development sequence

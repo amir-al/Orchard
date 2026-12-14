@@ -6243,7 +6243,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             avatarImage.setHasStories(needInsetForStories());
         }
         avatarContainer2.addView(storyView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
-        if (CherrygramAppearanceConfig.INSTANCE.getProfileDesign() == CherrygramAppearanceConfig.PROFILE_DESIGN_CHERRYGRAM) {
+        if (CGProfileGiftsView.isAvailable() && CherrygramAppearanceConfig.INSTANCE.getProfileDesign() == CherrygramAppearanceConfig.PROFILE_DESIGN_CHERRYGRAM) {
             CGProfileGiftsView cgGiftsView = new CGProfileGiftsView(context, currentAccount, getDialogId(), avatarContainer, avatarImage, resourcesProvider);
             avatarContainer2.setGiftsView(currentAccount, cgGiftsView, avatarGooey, avatarContainer, storyView, topView, this::cgOnMusicPlaying);
             giftsView = cgGiftsView;

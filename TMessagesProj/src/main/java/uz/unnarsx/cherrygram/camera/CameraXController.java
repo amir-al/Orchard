@@ -109,6 +109,10 @@ public class CameraXController implements CherryZoomSliderView.ZoomController {
         return 0;
     }
 
+    // Lens-switch callbacks are unused until CameraX is implemented.
+    public void setOnLensSwitchStarted(Runnable callback) {}
+    public void setOnLensSettled(Runnable callback) {}
+
     public void switchCamera() {
 
     }

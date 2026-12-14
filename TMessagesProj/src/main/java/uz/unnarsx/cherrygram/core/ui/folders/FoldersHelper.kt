@@ -35,6 +35,9 @@ object FoldersHelper {
         return false
     }
 
+    // No bottom folder bar in the public implementation.
+    fun getBulletinBottomOffset(dialogsActivity: DialogsActivity): Int = 0
+
     fun getFloatingButtonsOffset(filterTabsView: FilterTabsView?) : Int {
         return 0
     }

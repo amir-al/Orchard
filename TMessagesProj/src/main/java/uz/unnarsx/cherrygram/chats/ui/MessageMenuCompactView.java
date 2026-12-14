@@ -32,6 +32,15 @@ public class MessageMenuCompactView extends LinearLayout {
         super(chatActivity.getContext());
     }
 
+    // Newer callers include the direct-reply action. Preserve the old constructor.
+    public MessageMenuCompactView(ChatActivity chatActivity, MessageObject messageObject,
+            int optionsSize, boolean allowReply, boolean allowReplyDirectly, boolean allowEdit,
+            boolean allowForward, boolean allowCopy, boolean allowCopyPhoto,
+            boolean allowCopyLink, boolean allowDelete) {
+        this(chatActivity, messageObject, optionsSize, allowReply, allowEdit, allowForward,
+                allowCopy, allowCopyPhoto, allowCopyLink, allowDelete);
+    }
+
     public static boolean allowCompactStyle() {
         return false;
     }

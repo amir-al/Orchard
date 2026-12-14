@@ -42300,20 +42300,8 @@ public class ChatActivity extends BaseFragment implements
             if (cell == null) {
                 return;
             }
+            // Legacy Cherrygram donor badge: no donation bulletin or external navigation in Orchard.
             if (document != null && (document.id == Constants.CHERRY_EMOJI_ID_VERIFIED || document.id == Constants.CHERRY_EMOJI_ID_VERIFIED_BRA)) {
-                SpannableStringBuilder stringBuilder = new SpannableStringBuilder(
-                        AndroidUtilities.replaceTags(
-                                LocaleController.formatString(R.string.DP_Donate_Bulletin, UserObject.getUserName(user))
-                        )
-                );
-
-                BulletinFactory.of(ChatActivity.this).createDonatesBulletin(
-                        document,
-                        stringBuilder,
-                        LocaleController.getString(R.string.LearnMore),
-                        Bulletin.DURATION_PROLONG,
-                        () -> CherrygramPreferencesNavigator.INSTANCE.createDonate(ChatActivity.this)
-                ).show();
                 return;
             }
             if (!TextUtils.isEmpty(giftSlug)) {

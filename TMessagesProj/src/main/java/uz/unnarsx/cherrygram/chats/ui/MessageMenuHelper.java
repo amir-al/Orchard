@@ -18,6 +18,8 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.os.Build;
 import android.view.View;
+import android.view.MotionEvent;
+import android.view.ViewConfiguration;
 import android.widget.LinearLayout;
 
 import org.telegram.messenger.BaseController;
@@ -148,6 +150,34 @@ public class MessageMenuHelper extends BaseController {
             return new ActionBarPopupWindow.GapView(context, getMessageMenuGapColor(resourcesProvider));
         }
         return new ActionBarPopupWindow.GapView(context, resourcesProvider);
+    }
+
+    // Orchard: API compatibility for newer public callers. The alternate menu
+    // remains unavailable; ordinary Telegram gestures and drawing are unchanged.
+    public static final int LONG_PRESS_DURATION = ViewConfiguration.getLongPressTimeout();
+
+    public long getLongPressDuration() {
+        return ViewConfiguration.getLongPressTimeout();
+    }
+
+    public void activatePress(View view) {}
+    public void releasePress(View view) {}
+    public void setMessagePressed(View view, boolean pressed) {}
+    public void applyPressScale(Canvas canvas, ChatMessageCell cell) {}
+    public boolean onChatListTouchEvent(MotionEvent event) { return false; }
+    public boolean takeChatListCancel() { return false; }
+    public boolean checkMenuTextSelectionTap(MotionEvent event) { return false; }
+    public static boolean useNativeBlur() { return false; }
+
+    public void hideMessageView(View originalCell, ChatActivity chatActivity,
+            ChatActivity.ChatActivityAdapter chatAdapter, Activity parentActivity, boolean hide) {
+        hideMessageView(originalCell, chatActivity, chatAdapter, parentActivity, hide, true);
+    }
+
+    public void hideMessageView(View originalCell, ChatActivity chatActivity,
+            ChatActivity.ChatActivityAdapter chatAdapter, Activity parentActivity,
+            boolean hide, boolean animated) {
+        hideMessageView(originalCell, chatActivity, chatAdapter, null, parentActivity, hide, animated);
     }
 
     // The alternate menu is not implemented in the public source.

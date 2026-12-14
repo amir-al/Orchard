@@ -19,6 +19,12 @@ import uz.unnarsx.cherrygram.core.configs.CherrygramCameraConfig;
 
 public class VideoMessagesHelper {
 
+    // Conservative layout defaults for the currently inactive CameraX zoom UI.
+    // These are Orchard fallback values, not recovered private Cherrygram values.
+    public static final float CIRCLE_MIN_TOP_MARGIN_DP = 8f;
+    public static final float ZOOM_SLIDER_MIN_GAP_DP = 8f;
+    public static final float CIRCLE_MIN_FIT_SCALE = 0.5f;
+
     public CameraXController cameraXController;
     private final CameraXController.CameraLifecycle camLifecycle = new CameraXController.CameraLifecycle();
 
