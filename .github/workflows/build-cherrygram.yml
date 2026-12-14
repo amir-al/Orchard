@@ -2,7 +2,7 @@ name: Build Orchard Messenger APKs
 
 on:
   push:
-    branches: [local-features]
+    branches: [local-features, orchard-glass]
   workflow_dispatch:
     inputs:
       mode:
@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/local-features'
+    if: github.ref == 'refs/heads/local-features' || github.ref == 'refs/heads/orchard-glass'
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
@@ -42,6 +42,14 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+
+      - name: Test glass capture scheduling invariants
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/glass-tests"
+          javac -d "$RUNNER_TEMP/glass-tests" TMessagesProj/src/main/java/uz/unnarsx/cherrygram/glass/GlassFrameGate.java .github/ci/GlassFrameGateTest.java
+          java -cp "$RUNNER_TEMP/glass-tests" uz.unnarsx.cherrygram.glass.GlassFrameGateTest
 
       - name: Prepare release or compile-check configuration
         id: config

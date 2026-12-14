@@ -72,6 +72,7 @@ public class ExperimentalPreferencesEntry extends BaseCGPreferencesEntry {
     private final int sendMaxQualityRow = 16;
     private final int playGifAsVideoRow = 17;
     private final int hideTimestampRow = 18;
+    private final int orchardGlassLabRow = 19;
 
     private static final Set<String> OOM_SECTION_SLUG = Set.of(
             "cleanupHeap",
@@ -195,6 +196,10 @@ public class ExperimentalPreferencesEntry extends BaseCGPreferencesEntry {
             }
         }
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            items.add(UItem.asButton(orchardGlassLabRow, "Orchard Glass Lab", "Experimental GPU preview"));
+            items.add(UItem.asShadow(null));
+        }
         items.add(UItem.asHeader("Misc"));
         if (!CherrygramCoreConfig.isStandaloneStableBuild() && !CherrygramCoreConfig.isPlayStoreBuild()) {
             items.add(SettingsHelper.asSwitchCG(toastRpcRow, "Toast all RPC errors *", "You'll see RPC errors from Telegram's backend as toast messages.")
@@ -271,7 +276,9 @@ public class ExperimentalPreferencesEntry extends BaseCGPreferencesEntry {
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
-        if (item.id == oomSectionRow) {
+        if (item.id == orchardGlassLabRow && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            presentFragment(new uz.unnarsx.cherrygram.glass.OrchardGlassLabFragment());
+        } else if (item.id == oomSectionRow) {
             expandedOomSectionRow = !expandedOomSectionRow;
             item.collapsed = !item.collapsed;
 

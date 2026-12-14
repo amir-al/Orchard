@@ -1,0 +1,36 @@
+# Orchard Glass: phase 1 — legacy GPU capture lab
+
+Status: experimental, opt-in and not a production renderer. The successful local-features branch remains unchanged. This branch adds a lab accessible via Orchard settings → Experimental → Orchard Glass Lab on API 29+. No glass is activated in actual chats, no premium feature changes, no app-wide preferences or new third-party dependencies.
+
+## Reference device and constraints
+
+Redmi Note 8 Pro, Android 11 (API 30), MediaTek Helio G90T, Mali-G76 MC4, 1080 × 2340 at 60 Hz. Target 16.67 ms total frame deadline. Android 10/API 29 is minimum for this lab, not a change to Orchard's app minimum SDK. Require the device's EGL/GLES 2 external texture extension and successful shader compilation; otherwise lab reports failure. Existing UI remains untouched. Device and driver behavior is unverified.
+
+## Pipeline
+
+- Reuse Telegram's `IBlur3Capture` callback contract and Android's native RenderNode/RecordingCanvas; synthetic content deliberately avoids unsafe background View traversal.
+- HWUI HardwareRenderer on producer worker records a bounded scene, submits to a Surface backed by SurfaceTexture; EGL worker consumes GL_TEXTURE_EXTERNAL_OES, uses the producer transform and renders to one TextureView.
+- The capture is capped at half linear resolution and 640 px longest edge. Five-tap lens-only blur, analytic SDF/gradient, circular lens displacement, Fresnel-inspired edge lighting. Outside the lens one texture sample; the preview renders the entire bounded sample area, not the entire app screen.
+- One capture outstanding; coalesce changes; no idle frame loop, no bitmap readback, no allocation of full-screen pixel arrays. Producer and consumer are separated to avoid blocking the consumer during syncAndDraw. Shutdown keeps the consumer draining until producer destruction, no UI-thread join. A timeout reports failures; it cannot force a hung native driver to return.
+- The lab always uses this legacy path, including API 33+, to compare devices. It does NOT replace Telegram's AGSL path or extend its production GlassEngine yet. Resize updates viewport but retains the original bounded capture dimensions until reopening. Lens is a demonstration, not final material calibration. Readout measures capture-to-delivery wall time, not GPU duration or FPS.
+
+## Attribution
+
+The original MIT-licensed Prismal shader (Saurav Sajeev, 2025) was reviewed at commit 93544d3b55cd2ca703e83c2c1a886049b8bc1ae9, file Prismal/src/main/res/raw/fragment_shader.glsl. Three optical functions (rounded rectangle SDF, analytic gradient and circular profile) adapted into GlassShaders.java. Its full MIT notice is retained at third_party/Prismal/LICENSE. No Prismal renderer/library was imported. Telegram and Cherrygram source and attribution are retained.
+
+Sources:
+- https://github.com/styropyr0/Prismal/tree/93544d3b55cd2ca703e83c2c1a886049b8bc1ae9
+- https://developer.android.com/reference/android/graphics/HardwareRenderer
+- https://developer.android.com/reference/android/graphics/SurfaceTexture
+- https://www.mi.com/uk/redmi-note-8-pro/specs
+
+## Acceptance gates (not yet passed)
+
+1. Fast CI Java/Kotlin compile and host scheduling test.
+2. ARM64 package validation; real signed test APK requires the existing release secrets.
+3. On API 29 and Redmi API 30, open/close lab 20 times, move the sample, toggle glass, background/resume, rotate; verify correct orientation and refraction and no crash, black output, stuck threads or leaked buffers. Unsupported GPU should report failure and permit navigation.
+4. Trace with Perfetto FrameTimeline on supported OS, otherwise gfxinfo framestats and system trace; test baseline vs opt-in using identical scroll traces, warmed device, fixed refresh rate, brightness and thermal state. Collect p50/p95/p99 frame durations, deadline misses, memory, CPU/GPU frequency and sustained thermal behavior. A lab delivery time is not a production benchmark.
+5. Next phase only after hardware validation: main-thread recording of explicitly selected real content using existing Telegram regional capture/invalidation hooks; test texture transfer/compositing and avoid self-capture and sensitive external surfaces. One shared renderer per active window if proven feasible; no renderer per button. First real surface: navigation bar. No automatic app-wide activation before equivalent baseline performance.
+6. Retain native AGSL API 33+ and classic fallback; add an independently measured quality controller, no forced device performance override.
+
+Do not infer that a GLSL shader is fast merely because it runs on GPU. HWUI shares a process render thread; EGL synchronization, buffering and composition may be bottlenecks, especially on Mali and older drivers. If the experiment regresses responsiveness, do not ship it; consider a simpler hardware-accelerated mesh/bitmap fallback with bounded cost instead.
