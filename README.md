@@ -33,7 +33,7 @@ MTproto protocol manuals: https://core.telegram.org/mtproto
 
 ## Building Orchard Messenger
 
-The working branch is `local-features`. Its Android application ID is `uz.unnarsx.cherrygram.fork`, so the fork can coexist with the original app. See [the fork build instructions](.github/CHERRYGRAM_BUILD.md) for GitHub Actions, signing, and private configuration. The original source attribution and license notices are retained.
+The experimental build branch is `orchard-glass` (the last green baseline is preserved on `local-features`). Its Android application ID is `io.github.amir_al.orchard`, so the fork can coexist with the original app. See [the fork build instructions](.github/CHERRYGRAM_BUILD.md) for GitHub Actions, signing, and private configuration. The original source attribution and license notices are retained.
 
 ## Upstream compilation guide (reference)
 

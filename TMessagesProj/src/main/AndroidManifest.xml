@@ -527,7 +527,7 @@
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
-                <data android:mimeType="vnd.android.cursor.item/vnd.uz.unnarsx.cherrygram.android.profile" />
+                <data android:mimeType="vnd.android.cursor.item/vnd.io.github.amir_al.orchard.android.profile" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
@@ -586,8 +586,8 @@
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
-                <data android:mimeType="vnd.android.cursor.item/vnd.uz.unnarsx.cherrygram.android.call"/>
-                <data android:mimeType="vnd.android.cursor.item/vnd.uz.unnarsx.cherrygram.android.call.video"/>
+                <data android:mimeType="vnd.android.cursor.item/vnd.io.github.amir_al.orchard.android.call"/>
+                <data android:mimeType="vnd.android.cursor.item/vnd.io.github.amir_al.orchard.android.call.video"/>
             </intent-filter>
         </activity-alias>
         <activity
@@ -706,7 +706,7 @@
         <activity
             android:name="uz.unnarsx.cherrygram.core.helpers.AppRestartHelper"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
-            android:process=":cherrygram"
+            android:process=":orchard"
             android:exported="false"
             />
 

@@ -1,6 +1,6 @@
 # Building the fork
 
-The workflow **Build Orchard Messenger APKs** runs fast managed-source validation on every push to `local-features`. To request APK assembly, open Actions → Build Orchard Messenger APKs → Run workflow, choose branch `local-features` and mode `arm64` or `full`. It keeps the stable application ID `uz.unnarsx.cherrygram.fork` and uses the upstream SDK 36, NDK 27.2.12479018, CMake 3.22.1, Gradle 9.9.2 and Java 17. Its outputs are arm64-v8a, armeabi-v7a and universal APKs (as emitted by Gradle), plus SHA-256 checksums.
+The workflow **Build Orchard Messenger APKs** runs fast managed-source validation on every push to `local-features`. To request APK assembly, open Actions → Build Orchard Messenger APKs → Run workflow, choose branch `orchard-glass` and mode `arm64` or `full`. The experimental branch uses the independent application ID `io.github.amir_al.orchard` and uses the upstream SDK 36, NDK 27.2.12479018, CMake 3.22.1, Gradle 9.9.2 and Java 17. Its outputs are arm64-v8a, armeabi-v7a and universal APKs (as emitted by Gradle), plus SHA-256 checksums.
 
 ## Private configuration
 
@@ -13,13 +13,13 @@ Add these Actions repository secrets under Settings → Secrets and variables �
 | CHERRYGRAM_STORE_PASSWORD | Keystore password. |
 | CHERRYGRAM_KEY_ALIAS | Signing key alias. |
 | CHERRYGRAM_KEY_PASSWORD | Signing key password. |
-| CHERRYGRAM_GOOGLE_SERVICES_JSON_BASE64 | Base64-encoded google-services.json from your own Firebase project, registered for uz.unnarsx.cherrygram.fork. |
+| CHERRYGRAM_GOOGLE_SERVICES_JSON_BASE64 | Base64-encoded google-services.json from your own Firebase project, registered for io.github.amir_al.orchard. |
 
 Use `base64 -w0 FILE` on Linux or `base64 < FILE | tr -d '\n'` on macOS. Never commit these values or send them in chat. The upstream public source omits Extra.kt; its reproducible-build branch provides a starting template but this version may require additional declarations. Obtain your Telegram API credentials at https://my.telegram.org. Firebase configuration should be for your own project before production use.
 
 ## Updating an installed app
 
-The fork now has a distinct application ID and can coexist with the official Cherrygram. No original signing key is needed. For updates to Orchard Messenger, use the same personal signing key and a nondecreasing version code.
+The new application ID is distinct from both the old Orchard ID and official Cherrygram. Android treats it as a new installation; app data and signing continuity do not transfer. The fork has a distinct application ID and can coexist with the official Cherrygram. No original signing key is needed. For updates to Orchard Messenger, use the same personal signing key and a nondecreasing version code.
 
 To run the workflow, enable Actions on the fork if necessary and push to local-features. Download the artifact from the completed run. The workflow excludes the upstream Telegram upload task and does not publish to any external service. No APK is considered built until the workflow has succeeded.
 
@@ -65,3 +65,11 @@ A green fast check does not imply a usable APK or runtime feature correctness. U
 ## Java compatibility follow-up
 
 The public upstream snapshot also lacks the reaction-glass and profile-effects classes and several newer message-menu, folder and camera method signatures. Orchard retains compatibility entry points and uses ordinary Telegram gesture timing, profile gifts, layout and playback. The optional profile effects and carousel remain inactive. These small adapters are Orchard code, not recovered private implementations. The obsolete donor bulletin path remains disabled. Camera layout defaults are provisional and only used if the currently unavailable CameraX path is activated. A successful CI run and runtime tests are still required.
+
+## Orchard package and offline Glass Lab APK
+
+The `orchard-glass` branch uses `io.github.amir_al.orchard`. Source namespaces and launcher alias class names inherited from Cherrygram are intentionally retained for compatibility and attribution. Contacts account type, MIME types and authenticator target package use the new ID. Upstream main verified at 1e1d11303c954ef614f47fcc3fc78d92d5e438d8 (zero commits behind before this patch); reproducible compatibility source 8782f154836876fad2950ad4a818b2cfde5fad56. The `local-features` baseline is unchanged.
+
+A push to orchard-glass with [apk] in the commit message requests ARM64 assembly; future ordinary pushes remain fast checks. Release artifact publication still requires all six release secrets including Firebase registered for the new package. No official or fake Telegram credentials are used for an installable messaging release.
+
+The independent workflow **Orchard Glass Lab (offline APK)** packages the exact same legacy renderer, shader and capture-interface sources as the experimental branch into a tiny standalone Android 10+ activity, with no network permission, no Telegram credentials and no native Telegram libraries. Its package is `io.github.amir_al.orchard.glasslab`; it is not the messenger and does not replace it. The CI-generated disposable signing key is suitable only for this offline lab; uninstall the previous lab if a later build has a different signature. It cannot be used to sign a real Orchard release. Download the artifact ZIP, extract the APK and install it. This is a hardware test vehicle, not proof of actual chat rendering performance.

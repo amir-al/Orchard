@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 
 <account-authenticator xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accountType="uz.unnarsx.cherrygram.fork"
+    android:accountType="io.github.amir_al.orchard"
     android:icon="@drawable/orchard_icon"
     android:smallIcon="@drawable/orchard_icon"
     android:label="@string/CG_AppName"

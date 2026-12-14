@@ -1,0 +1,41 @@
+name: Orchard Glass Lab (offline APK)
+on:
+  push:
+    branches: [orchard-glass]
+    paths:
+      - 'tools/glass-lab/**'
+      - 'TMessagesProj/src/main/java/uz/unnarsx/cherrygram/glass/**'
+      - '.github/workflows/glass-lab-apk.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: orchard-offline-glass-lab-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  package:
+    if: github.ref == 'refs/heads/orchard-glass'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Ensure SDK is installed
+        run: |
+          set -euo pipefail
+          if [[ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" || ! -x "$ANDROID_HOME/build-tools/36.0.0/d8" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          fi
+      - name: Package and verify offline APK
+        run: bash tools/glass-lab/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Orchard-Glass-Lab-${{ github.run_number }}
+          path: dist-glass-lab/
+          if-no-files-found: error
+          retention-days: 30

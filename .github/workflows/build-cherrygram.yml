@@ -28,8 +28,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
-      CHERRYGRAM_PACKAGE: uz.unnarsx.cherrygram.fork
-      BUILD_MODE: ${{ inputs.mode || 'fast' }}
+      CHERRYGRAM_PACKAGE: io.github.amir_al.orchard
+      BUILD_MODE: ${{ inputs.mode || (github.ref == 'refs/heads/orchard-glass' && contains(github.event.head_commit.message, '[apk]') && 'arm64' || 'fast') }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4

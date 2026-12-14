@@ -62,7 +62,7 @@ object Constants {
     var TIKTOK_URL = "https://www.tiktok.com/@cherrygram_official"
     /** CG Links finish */
 
-    const val PACKAGE_NAME = "uz.unnarsx.cherrygram.fork"
+    const val PACKAGE_NAME = "io.github.amir_al.orchard"
 
     /** CG Chats IDs start */
     const val Cherrygram_Owner = 282287840L // Cherrygram Owner (Arslan)
