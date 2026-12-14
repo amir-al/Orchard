@@ -59,6 +59,9 @@ final class LegacyGlassSession {
     private int advancedProgram, aq, am, ast;
     private int advancedPosition, advancedTransform, advancedDimensions, advancedInputSize, advancedEnabled;
     private int completedCount, lastReportedRequests, lastReportedCompleted;
+    private long benchmarkStartNs;
+    private int benchmarkStartRequests, benchmarkStartCompleted;
+    private boolean benchmarkEnding;
     private long lastReportNs, windowStartNs;
     private final double[] deliveries = new double[240];
     private int sampleCount;
@@ -74,6 +77,36 @@ final class LegacyGlassSession {
             this.quality=quality; this.refraction=refraction; this.blur=blur; this.dispersion=dispersion;
             this.light=light; this.tint=tint; this.selection=selection;
         }
+    }
+
+    void beginBenchmark() {
+        if (!closing.get() && gl != null) gl.post(() -> {
+            benchmarkStartNs = System.nanoTime();
+            benchmarkStartRequests = requested.get();
+            benchmarkStartCompleted = completedCount;
+            benchmarkEnding = false;
+            lastReportNs=0; windowStartNs=benchmarkStartNs;
+            lastReportedRequests=benchmarkStartRequests; lastReportedCompleted=completedCount;
+            sampleCount=0; sumProducer=sumConsume=sumSwap=sumRecord=sumSubmit=0;
+            reporter.report("Benchmark started (30 seconds maximum)");
+        });
+    }
+
+    void endBenchmark() {
+        if (!closing.get() && gl != null) gl.post(() -> {
+            benchmarkEnding=true;
+            finishBenchmarkIfIdle();
+        });
+    }
+
+    private void finishBenchmarkIfIdle() {
+        if (!benchmarkEnding || gate.isBusy() || benchmarkStartNs==0) return;
+        double seconds=Math.max(0.001,(System.nanoTime()-benchmarkStartNs)/1e9);
+        int requests=requested.get()-benchmarkStartRequests;
+        int completions=completedCount-benchmarkStartCompleted;
+        String report=String.format(Locale.US,"Benchmark end: %.2f s | requests %d | completed %d | %.1f completed/s (not displayed FPS)",seconds,requests,completions,completions/seconds);
+        reporter.report(report); Log.i("OrchardGlass",report);
+        benchmarkEnding=false; benchmarkStartNs=0;
     }
 
     void setMaterial(Material value) {
@@ -340,12 +373,12 @@ final class LegacyGlassSession {
             double p95 = deliveries[Math.max(0,(int)Math.ceil(sampleCount*0.95)-1)];
             Material m = material;
             String report = String.format(Locale.US,
-                    "%s | %s\nCapture %d×%d → %d×%d | %s\nDelivery last %.1f / p50 %.1f / p95 %.1f / max %.1f ms\nProducer avg %.2f (record %.2f / submit %.2f) ms | consume %.2f | swap %.2f ms\nCompleted %.1f/s | requested %d / completed %d in window | HWUI %d | total %d\nMaterial q%d R%.2f B%.2f D%.2f L%.2f T%.2f",
+                    "%s | %s\nCapture %d×%d → %d×%d | %s\nDelivery last %.1f / p50 %.1f / p95 %.1f / max %.1f ms\nProducer avg %.2f (record %.2f / submit %.2f) ms | consume %.2f | swap %.2f ms\nCompleted %.1f/s | requested %d / completed %d in window | HWUI %d | total %d\nGlass %s | Material q%d R%.2f B%.2f D%.2f L%.2f T%.2f",
                     gpu,glVersion,captureWidth,captureHeight,width,height,
                     advancedProgram!=0 && m.quality>0 ? "advanced" : "reference",
                     latency,p50,p95,deliveries[sampleCount-1],sumProducer/delta,sumRecord/delta,sumSubmit/delta,
                     sumConsume/delta,sumSwap/delta,delta/elapsed,requestDelta,delta,hwuiResult,completedCount,
-                    m.quality,m.refraction,m.blur,m.dispersion,m.light,m.tint);
+                    glass ? "on" : "off",m.quality,m.refraction,m.blur,m.dispersion,m.light,m.tint);
             if (!advancedError.isEmpty()) report += "\n"+advancedError;
             reporter.report(report);
             Log.i("OrchardGlass",report);
@@ -353,6 +386,7 @@ final class LegacyGlassSession {
             sampleCount=0; sumProducer=sumConsume=sumSwap=sumRecord=sumSubmit=0;
         }
         submit(); // coalesce requests to the latest revision
+        finishBenchmarkIfIdle();
     }
 
     private void redraw() {

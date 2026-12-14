@@ -2,10 +2,8 @@
 package uz.unnarsx.cherrygram.glass;
 
 import android.app.Activity;
-import android.app.ActivityManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
-import android.content.Context;
 import android.os.Build;
 import android.os.PowerManager;
 import android.os.Debug;
@@ -60,21 +58,24 @@ public final class OfflineGlassLabActivity extends Activity {
         Choreographer.getInstance().postFrameCallback(tick);
     }
     private void stopBenchmark() {
-        running=false;
+        if (running) {
+            running=false;
+            if(session!=null) session.endBenchmark();
+        }
         Choreographer.getInstance().removeFrameCallback(tick);
         if(benchmark!=null) benchmark.setText("Start 30 s scroll test");
     }
     private void report(String message) {
         PowerManager power=(PowerManager)getSystemService(POWER_SERVICE);
         Runtime rt=Runtime.getRuntime();
-        String entry=message+String.format(Locale.US,"\\nThermal %d | battery saver %s | Java heap %.1f MiB | native heap %.1f MiB",
+        String entry=message+String.format(Locale.US,"\nThermal %d | battery saver %s | Java heap %.1f MiB | native heap %.1f MiB",
                 power.getCurrentThermalStatus(),power.isPowerSaveMode(),(rt.totalMemory()-rt.freeMemory())/1048576.0,Debug.getNativeHeapAllocatedSize()/1048576.0);
         status.setText(entry);
         if(reports.size()>=90) reports.removeFirst();
         reports.addLast(entry);
     }
     private void copyReport() {
-        String text="Orchard Glass Lab v0.2 | "+Build.MODEL+" | Android "+Build.VERSION.RELEASE+" API "+Build.VERSION.SDK_INT+"\\nDelivery and CPU-side timings, not GPU duration or displayed FPS.\\n"+String.join("\\n---\\n",reports);
+        String text="Orchard Glass Lab v0.2 | "+Build.MODEL+" | Android "+Build.VERSION.RELEASE+" API "+Build.VERSION.SDK_INT+"\nDelivery and CPU-side timings, not GPU duration or displayed FPS.\n"+String.join("\n---\n",reports);
         ((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Orchard diagnostics",text));
         Toast.makeText(this,"Diagnostics copied",Toast.LENGTH_SHORT).show();
     }
@@ -147,7 +148,9 @@ public final class OfflineGlassLabActivity extends Activity {
         benchmark.setText("Start 30 s scroll test");
         benchmark.setOnClickListener(v->{
             if(running) { stopBenchmark(); return; }
+            if(session==null) return;
             running=true; beginNs=lastTickNs=0;
+            session.beginBenchmark();
             benchmark.setText("Stop scroll test");
             Choreographer.getInstance().postFrameCallback(tick);
         });
