@@ -30,6 +30,34 @@ package uz.unnarsx.cherrygram.glass;
  * SOFTWARE.
  * 
  */
+/*
+ * Portions adapted from QWEA0/Liquid-Glass-Android (MIT):
+ * MIT License
+ * 
+ * Copyright (c) 2025-2026 pandadog
+ * 
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ * 
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ * 
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ * 
+ * Portions adapted from Kyant Backdrop, Copyright 2025 Kyant.
+ * Licensed under Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
+ * Modified for GLSL ES 1.00 and Orchard; see third_party/Kyant/LICENSE.
+ */
 final class GlassShaders {
     private GlassShaders() {}
     static final String VERTEX = """
@@ -128,6 +156,8 @@ final class GlassShaders {
             uniform float uQuality;
             uniform vec4 uMaterial; // refraction, blur, dispersion, lighting
             uniform vec2 uStyle; // tint, selection
+            uniform vec4 uOptics; // bevel, spectral, adaptive tint, nested lens
+            uniform vec4 uInteraction; // reflection, rim enhancement, press, light angle
             varying mediump vec2 vUv;
             
             float sdRoundedRectRealistic(vec2 coord, vec2 halfSize, float radius) {
@@ -173,6 +203,26 @@ final class GlassShaders {
                 }
                 return rgb;
             }
+            // QWEA0 GlassLensRenderer: normalized inverse-power bevel profile, GLSL port.
+            float bevelSlope(float t) {
+                float falloff = 1.5;
+                float gB = pow(5.0, -falloff);
+                return (pow(1.0 + 4.0*t, -falloff) - gB) / (1.0-gB);
+            }
+            // Kyant Backdrop seven-band dispersion weights, normalized per channel.
+            // AGSL content.eval becomes backdrop(); bounded displacement in UV.
+            vec3 spectral(vec2 uv, vec2 delta) {
+                vec3 r = backdrop(uv+delta);
+                vec3 o = backdrop(uv+delta*(2.0/3.0));
+                vec3 y = backdrop(uv+delta*(1.0/3.0));
+                vec3 g = backdrop(uv);
+                vec3 c = backdrop(uv-delta*(1.0/3.0));
+                vec3 b = backdrop(uv-delta*(2.0/3.0));
+                vec3 p = backdrop(uv-delta);
+                return vec3((r.r+o.r+y.r+p.r*0.5)/3.5,
+                            (o.g*0.5+y.g+g.g+c.g)/3.5,
+                            (c.b+b.b+p.b)/3.0);
+            }
             void main() {
                 // All lengths normalized to the shorter display axis to avoid mediump overflow.
                 float unit = max(1.0, min(uSize.x,uSize.y));
@@ -184,11 +234,13 @@ final class GlassShaders {
                 float aa = 1.5 / unit;
                 vec3 original = backdrop(vUv);
                 if (uEnabled < 0.5 || d > aa) {
-                    gl_FragColor = vec4(original,1.0);
+                    // Shallow contact shadow outside the pill, without another pass.
+                    float shadow = uEnabled * uInteraction.y * (1.0-smoothstep(aa, radius*0.24+aa,max(d,aa))) * 0.16;
+                    gl_FragColor = vec4(original*(1.0-shadow),1.0);
                     return;
                 }
                 float edge = max(-d,0.0);
-                float band = max(aa,radius * 0.70);
+                float band = max(aa,radius * mix(0.35,0.95,uOptics.x));
                 vec2 outward = gradSdRoundedRectRealistic(p,halfSize,radius);
                 float deep = clamp(edge/band,0.0,1.0);
                 float grazing = 1.0-deep;
@@ -203,23 +255,29 @@ final class GlassShaders {
                 // Soften the steep boundary of the circular profile, avoid v0.1 overstretch.
                 lens = mix(lens,grazing*grazing,0.65);
                 vec3 ray = refract(-V,N,1.0/1.5);
-                vec2 offset = (-outward*lens*0.40 + ray.xy*grazing*0.12)*radius*uMaterial.x/scale;
+                // Mix Prismal's softened profile with QWEA0's inverse-power bevel.
+                float slope = mix(lens,bevelSlope(deep),0.60);
+                vec2 offset = (-outward*slope*0.29 + ray.xy*grazing*0.08)*radius*uMaterial.x/scale;
                 vec2 uv = vUv+offset;
                 vec2 tap = (uMaterial.y * 2.4)/uInputSize;
                 vec3 color = filtered(uv,tap);
                 // Prismal RGB dispersion: edge-only and disabled in performance tier.
                 if (uQuality > 1.5 && uMaterial.z > 0.01 && grazing > 0.08) {
-                    vec2 shift = outward * radius * 0.055 * uMaterial.z * grazing / scale;
-                    color.r = mix(color.r,backdrop(uv+shift).r,0.75);
-                    color.b = mix(color.b,backdrop(uv-shift).b,0.75);
+                    vec2 shift = outward * radius * 0.045 * uMaterial.z * grazing*grazing / scale;
+                    if (uQuality > 2.5 && uOptics.y > 0.5) {
+                        color = mix(color,spectral(uv,shift),0.72);
+                    } else {
+                        color.r = mix(color.r,backdrop(uv+shift).r,0.65);
+                        color.b = mix(color.b,backdrop(uv-shift).b,0.65);
+                    }
                 }
                 color = applyVibrancy(color,1.10);
                 // Prismal-inspired secondary reflection and dual specular lobes.
-                if (uQuality > 2.5) {
+                if (uQuality > 2.5 && uInteraction.x > 0.5) {
                     vec2 reflDelta = outward * radius * 0.25 * (0.25+F) / scale;
                     color = mix(color,backdrop(uv+reflDelta),min(0.22,F*grazing*0.36));
                 }
-                vec2 lightDir = normalize(vec2(-0.65,0.76));
+                vec2 lightDir = vec2(cos(uInteraction.w),sin(uInteraction.w));
                 vec3 Lp = normalize(vec3(lightDir,1.45));
                 vec3 Ls = normalize(vec3(-lightDir*0.62+vec2(0.41,0.33),0.74));
                 vec3 Hp = normalize(Lp+V);
@@ -230,17 +288,46 @@ final class GlassShaders {
                 float edgeLight = dot(outward,lightDir);
                 float lit = pow(max(edgeLight,0.0),3.6)*rim;
                 float opposite = pow(max(-edgeLight,0.0),3.6)*rim*(0.7+0.3*F);
-                color = mix(color,vec3(0.92,0.97,1.0),uStyle.x*0.35+F*0.07);
+                // QWEA0 adaptive transmission tint: local luminance, not a global switch.
+                if (uOptics.z > 0.5) {
+                    float lumT = dot(color,vec3(0.2126,0.7152,0.0722));
+                    float e = smoothstep(0.35,0.75,lumT);
+                    color = mix(color,vec3(1.0-e),(0.14+0.08*e)*uStyle.x);
+                } else {
+                    color = mix(color,vec3(0.92,0.97,1.0),uStyle.x*0.35);
+                }
+                color = mix(color,vec3(0.95,0.98,1.0),F*0.07);
                 color *= 1.0-0.09*grazing*(1.0-max(edgeLight,0.0));
                 color += vec3(0.98,0.992,1.0)*uMaterial.w*(0.22*lit+0.15*opposite+0.045*(specP+specS)*grazing);
-                // Nested selected-tab lens; geometry changes only on explicit interaction.
-                float cell = halfSize.x * 0.48;
+                // QWEA0 symmetric narrow angular lobes and inward glow.
+                if (uInteraction.y > 0.5) {
+                    float facing = dot(outward,-lightDir);
+                    float lobeF = pow(max(facing,0.0),4.5);
+                    float lobeB = pow(max(-facing,0.0),4.5);
+                    float hair = clamp(1.0-abs(d+aa)/max(aa*1.6,0.0001),0.0,1.0);
+                    float glow = smoothstep(aa,aa*2.0,edge)*pow(clamp(1.0-(edge-aa*2.0)/max(radius*0.17,aa),0.0,1.0),1.5);
+                    color += vec3((hair*0.42*(lobeF+lobeB)+glow*0.11*lobeF)*uMaterial.w);
+                }
+                // Independent refracting inner selection, with bounded press deformation.
+                float cell = halfSize.x * 0.5;
                 vec2 selected = p-vec2((uStyle.y-1.5)*cell,0.0);
-                float selection = sdRoundedRectRealistic(selected,vec2(cell*0.47,radius*0.82),radius*0.78);
+                float sr = radius*0.77*(1.0+0.07*uInteraction.z);
+                vec2 ss = vec2(cell*0.46*(1.0+0.07*uInteraction.z),sr);
+                float selection = sdRoundedRectRealistic(selected,ss,min(sr,ss.x));
                 float selectedMask = 1.0-smoothstep(-aa,aa,selection);
-                float selectedRim = selectedMask*(1.0-smoothstep(0.0,aa*2.0,max(-selection,0.0)));
-                color = mix(color,vec3(0.95,0.98,1.0),selectedMask*0.17);
-                color += selectedRim*0.14;
+                if (selectedMask > 0.001) {
+                    float se = max(-selection,0.0);
+                    float sg = 1.0-clamp(se/max(sr*0.72,aa),0.0,1.0);
+                    vec2 sn = gradSdRoundedRectRealistic(selected,ss,min(sr,ss.x));
+                    if (uOptics.w > 0.5) {
+                        vec2 innerUv = uv-sn*sg*sg*sr*0.22*uMaterial.x/scale;
+                        color = mix(color,backdrop(innerUv),selectedMask*0.68);
+                    }
+                    float selectedRim = selectedMask*(1.0-smoothstep(0.0,aa*2.0,se));
+                    float innerLight = 0.35+0.65*abs(dot(sn,lightDir));
+                    color = mix(color,vec3(0.95,0.98,1.0),selectedMask*0.13);
+                    color += selectedRim*0.23*innerLight*uMaterial.w;
+                }
                 float coverage = 1.0-smoothstep(-aa,aa,d);
                 gl_FragColor = vec4(mix(original,clamp(color,0.0,1.0),coverage),1.0);
             }

@@ -55,8 +55,9 @@ final class LegacyGlassSession {
     private volatile boolean glass;
     private final AtomicBoolean requestPosted = new AtomicBoolean();
     private final AtomicInteger requested = new AtomicInteger();
-    private volatile Material material = new Material(2, 0.85f, 0.65f, 0.7f, 0.9f, 0.32f, 0);
-    private int advancedProgram, aq, am, ast;
+    private volatile Material material = new Material(3, 0.85f, 0.65f, 0.55f, 0.9f, 0.32f, 0);
+    private final AtomicBoolean redrawPosted = new AtomicBoolean();
+    private int advancedProgram, aq, am, ast, ao, ai;
     private int advancedPosition, advancedTransform, advancedDimensions, advancedInputSize, advancedEnabled;
     private int completedCount, lastReportedRequests, lastReportedCompleted;
     private long benchmarkStartNs;
@@ -71,11 +72,18 @@ final class LegacyGlassSession {
     private int hwuiResult;
 
     static final class Material {
-        final int quality, selection;
-        final float refraction, blur, dispersion, light, tint;
+        final int quality;
+        final float refraction, blur, dispersion, light, tint, selection, bevel, press, angle;
+        final boolean spectral, adaptiveTint, nestedLens, reflection, rim;
         Material(int quality,float refraction,float blur,float dispersion,float light,float tint,int selection) {
+            this(quality,refraction,blur,dispersion,light,tint,selection,.72f,true,true,true,true,true,0f,2.28f);
+        }
+        Material(int quality,float refraction,float blur,float dispersion,float light,float tint,float selection,
+                 float bevel,boolean spectral,boolean adaptiveTint,boolean nestedLens,boolean reflection,boolean rim,float press,float angle) {
             this.quality=quality; this.refraction=refraction; this.blur=blur; this.dispersion=dispersion;
-            this.light=light; this.tint=tint; this.selection=selection;
+            this.light=light; this.tint=tint; this.selection=selection; this.bevel=bevel; this.spectral=spectral;
+            this.adaptiveTint=adaptiveTint; this.nestedLens=nestedLens; this.reflection=reflection; this.rim=rim;
+            this.press=press; this.angle=angle;
         }
     }
 
@@ -111,7 +119,10 @@ final class LegacyGlassSession {
 
     void setMaterial(Material value) {
         material = value;
-        if (!closing.get() && gl != null) gl.post(this::redraw);
+        if (!closing.get() && gl != null && redrawPosted.compareAndSet(false,true)) gl.post(() -> {
+            redrawPosted.set(false);
+            redraw();
+        });
     }
     private final int captureWidth, captureHeight;
     private int width, height;
@@ -132,6 +143,10 @@ final class LegacyGlassSession {
     private HardwareRenderer renderer;
     private RenderNode node;
     private final Paint scenePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF sceneRegion = new RectF();
+    private static final String[] SAMPLE_LABELS = {"Orchard • Design team", "Weekend plans", "New messages", "Photo collection", "Liquid glass study", "Family chat", "Travel ideas", "Saved messages"};
+    private final IBlur3Capture syntheticCapture = (canvas, region) -> drawScene(canvas, sceneRevision);
+    private int sceneRevision;
     private final Runnable timeout = () -> fail("Capture timed out");
 
     LegacyGlassSession(SurfaceTexture output, int width, int height, int revision,
@@ -239,6 +254,8 @@ final class LegacyGlassSession {
                 aq = GLES20.glGetUniformLocation(advancedProgram,"uQuality");
                 am = GLES20.glGetUniformLocation(advancedProgram,"uMaterial");
                 ast = GLES20.glGetUniformLocation(advancedProgram,"uStyle");
+                ao = GLES20.glGetUniformLocation(advancedProgram,"uOptics");
+                ai = GLES20.glGetUniformLocation(advancedProgram,"uInteraction");
             } catch (RuntimeException e) {
                 advancedError = "Advanced shader unavailable: " + e.getMessage();
                 Log.w("OrchardGlass", advancedError);
@@ -292,10 +309,11 @@ final class LegacyGlassSession {
             // The same callback contract as Telegram blur3, but a thread-owned
             // synthetic scene. View traversal on this worker would be unsafe.
             final long producerStart = System.nanoTime();
-            IBlur3Capture source = (canvas, region) -> drawScene(canvas, revision);
+            sceneRevision = revision;
             RecordingCanvas canvas = node.beginRecording(captureWidth, captureHeight);
             try {
-                source.capture(canvas, new RectF(0, 0, captureWidth, captureHeight));
+                sceneRegion.set(0,0,captureWidth,captureHeight);
+                syntheticCapture.capture(canvas, sceneRegion);
             } finally {
                 node.endRecording();
             }
@@ -321,18 +339,21 @@ final class LegacyGlassSession {
     private void drawScene(Canvas canvas, int revision) {
         canvas.drawColor(0xff203d55);
         float w = captureWidth, h = captureHeight;
-        float offset = (revision % 240) * h / 240f;
+        float rowH=h/7f;
+        int step=Math.floorMod(revision,240);
+        float offset=(step%30)*rowH/30f;
+        int first=step/30;
         scenePaint.setColor(0xffe6ae63);
-        canvas.drawCircle(w * .77f, h * .22f, w * .17f, scenePaint);
-        for (int i = -2; i < 10; i++) {
-            float y = i * h / 7f - offset;
-            scenePaint.setColor((i & 1) == 0 ? 0xff70bcac : 0xff467aa0);
-            float left = (i & 1) == 0 ? w * .07f : w * .28f;
-            canvas.drawRoundRect(left, y, left + w * .65f, y + h * .10f,
-                    h * .025f, h * .025f, scenePaint);
+        canvas.drawCircle(w*.77f,h*.22f,w*.17f,scenePaint);
+        for(int i=-1;i<9;i++) {
+            int index=Math.floorMod(first+i,SAMPLE_LABELS.length);
+            float top=i*rowH-offset;
+            scenePaint.setColor((index&1)==0?0xff70bcac:0xff467aa0);
+            float left=(index&1)==0?w*.07f:w*.28f;
+            canvas.drawRoundRect(left,top,left+w*.65f,top+rowH*.72f,h*.025f,h*.025f,scenePaint);
             scenePaint.setColor(Color.WHITE);
-            scenePaint.setTextSize(Math.max(8f, w * .039f));
-            canvas.drawText("Orchard sample " + (i + 3), left + w * .035f, y + h * .06f, scenePaint);
+            scenePaint.setTextSize(Math.max(8f,w*.035f));
+            canvas.drawText(SAMPLE_LABELS[index],left+w*.035f,top+rowH*.43f,scenePaint);
         }
     }
 
@@ -379,6 +400,7 @@ final class LegacyGlassSession {
                     latency,p50,p95,deliveries[sampleCount-1],sumProducer/delta,sumRecord/delta,sumSubmit/delta,
                     sumConsume/delta,sumSwap/delta,delta/elapsed,requestDelta,delta,hwuiResult,completedCount,
                     glass ? "on" : "off",m.quality,m.refraction,m.blur,m.dispersion,m.light,m.tint);
+            report += String.format(Locale.US,"\nBevel %.2f | spectrum %s | adaptive tint %s | inner lens %s | reflection %s | rim %s | light angle %.2f",m.bevel,m.spectral,m.adaptiveTint,m.nestedLens,m.reflection,m.rim,m.angle);
             if (!advancedError.isEmpty()) report += "\n"+advancedError;
             reporter.report(report);
             Log.i("OrchardGlass",report);
@@ -408,6 +430,8 @@ final class LegacyGlassSession {
                 GLES20.glUniform1f(aq,m.quality);
                 GLES20.glUniform4f(am,m.refraction,m.blur,m.dispersion,m.light);
                 GLES20.glUniform2f(ast,m.tint,m.selection);
+                GLES20.glUniform4f(ao,m.bevel,m.spectral?1f:0f,m.adaptiveTint?1f:0f,m.nestedLens?1f:0f);
+                GLES20.glUniform4f(ai,m.reflection?1f:0f,m.rim?1f:0f,m.press,m.angle);
             }
             quad.position(0);
             GLES20.glEnableVertexAttribArray(drawPosition);

@@ -37,4 +37,7 @@ if grep -q '^uses-permission:' "$work/badging.txt"; then echo "Unexpected permis
 # Include source provenance and attribution beside the APK.
 printf '%s\n' "$(git rev-parse HEAD)" > dist-glass-lab/SOURCE_COMMIT.txt
 cp third_party/Prismal/LICENSE dist-glass-lab/PRISMAL_LICENSE.txt
+cp third_party/QWEA0/LICENSE dist-glass-lab/QWEA0_LICENSE.txt
+cp third_party/Kyant/LICENSE dist-glass-lab/KYANT_LICENSE.txt
+for f in third_party/Kyant/NOTICE*; do if [[ -f "$f" ]]; then cp "$f" dist-glass-lab/KYANT_NOTICE.txt; fi; done
 (cd dist-glass-lab && sha256sum Orchard-Glass-Lab.apk > SHA256SUMS.txt)

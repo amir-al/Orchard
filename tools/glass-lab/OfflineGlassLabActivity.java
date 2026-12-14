@@ -2,6 +2,14 @@
 package uz.unnarsx.cherrygram.glass;
 
 import android.app.Activity;
+import android.animation.ValueAnimator;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.animation.OvershootInterpolator;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.os.Build;
@@ -35,8 +43,12 @@ public final class OfflineGlassLabActivity extends Activity {
     private boolean active;
     private boolean glass = true;
     private int revision;
-    private int quality=2, selection=0;
-    private float refraction=.85f, blur=.65f, dispersion=.7f, light=.9f, tint=.32f;
+    private int quality=3, selection=0;
+    private float refraction=.85f, blur=.65f, dispersion=.55f, light=.9f, tint=.32f;
+    private float selectedPosition=0f, bevel=.72f, press=0f, angle=2.28f;
+    private boolean spectral=true, adaptiveTint=true, nestedLens=true, reflection=true, rim=true, animation=true;
+    private ValueAnimator selectionAnimator;
+    private TabOverlay tabOverlay;
     private boolean running;
     private long beginNs, lastTickNs;
     private Button benchmark;
@@ -44,7 +56,65 @@ public final class OfflineGlassLabActivity extends Activity {
     private final Choreographer.FrameCallback tick = this::onTick;
 
     private void updateMaterial() {
-        if (session != null) session.setMaterial(new LegacyGlassSession.Material(quality,refraction,blur,dispersion,light,tint,selection));
+        if (session != null) session.setMaterial(new LegacyGlassSession.Material(quality,refraction,blur,dispersion,light,tint,selectedPosition,bevel,spectral,adaptiveTint,nestedLens,reflection,rim,press,angle));
+        if(tabOverlay!=null) tabOverlay.invalidate();
+    }
+    private void select(int tab) {
+        selection=tab;
+        if(selectionAnimator!=null) selectionAnimator.cancel();
+        if(!animation || running) { selectedPosition=tab; press=0f; updateMaterial(); return; }
+        selectionAnimator=ValueAnimator.ofFloat(selectedPosition,tab);
+        selectionAnimator.setDuration(330);
+        selectionAnimator.setInterpolator(new OvershootInterpolator(0.8f));
+        selectionAnimator.addUpdateListener(v->{
+            selectedPosition=Math.max(-.08f,Math.min(3.08f,(float)v.getAnimatedValue()));
+            press=(float)Math.sin(Math.PI*v.getAnimatedFraction())*.75f;
+            updateMaterial();
+        });
+        selectionAnimator.start();
+    }
+
+    /** Native full-resolution text/icons above the shader, never captured. */
+    private final class TabOverlay extends View {
+        private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final String[] labels={"Chats","Calls","People","Settings"};
+        private final String[] icons={"●","☎","♟","⚙"};
+        TabOverlay() { super(OfflineGlassLabActivity.this); setContentDescription("Select Chats, Calls, People or Settings"); }
+        @Override protected void onDraw(Canvas c) {
+            if(!glass || quality==0)return;
+            float w=getWidth(),h=getHeight(),r=Math.min(w*.085f,h*.10f);
+            float cy=h*.80f;
+            p.setTextAlign(Paint.Align.CENTER);
+            for(int i=0;i<4;i++) {
+                float cx=w*.5f+(i-1.5f)*w*.22f;
+                p.setColor(i==selection?0xffeffaff:Color.WHITE);
+                p.setShadowLayer(dp(1),0,dp(1),0xaa000000);
+                p.setTypeface(Typeface.DEFAULT_BOLD);
+                p.setTextSize(Math.min(dp(19),r*.62f));
+                c.drawText(icons[i],cx,cy-r*.12f,p);
+                p.setTypeface(Typeface.DEFAULT);
+                p.setTextSize(Math.min(dp(11),r*.36f));
+                c.drawText(labels[i],cx,cy+r*.45f,p);
+                p.clearShadowLayer();
+            }
+        }
+        @Override public boolean onTouchEvent(MotionEvent event) {
+            if(!glass || quality==0)return false;
+            float w=getWidth(),h=getHeight(),r=Math.min(w*.085f,h*.10f);
+            if(event.getAction()==MotionEvent.ACTION_DOWN) return Math.abs(event.getY()-h*.8f)<=r && event.getX()>=w*.06f && event.getX()<=w*.94f;
+            if(event.getAction()==MotionEvent.ACTION_UP) {
+                int tab=Math.max(0,Math.min(3,(int)((event.getX()/w-.06f)/.22f)));
+                select(tab); performClick(); return true;
+            }
+            return true;
+        }
+        @Override public boolean performClick() { super.performClick(); return true; }
+    }
+
+    private interface BoolSetter { void set(boolean value); }
+    private void option(LinearLayout panel,String label,boolean initial,BoolSetter setter) {
+        Switch sw=new Switch(this); sw.setText(label); sw.setChecked(initial); panel.addView(sw);
+        sw.setOnCheckedChangeListener((b,v)->{setter.set(v);updateMaterial();});
     }
     private void onTick(long now) {
         if (!running || !active) return;
@@ -75,7 +145,7 @@ public final class OfflineGlassLabActivity extends Activity {
         reports.addLast(entry);
     }
     private void copyReport() {
-        String text="Orchard Glass Lab v0.2 | "+Build.MODEL+" | Android "+Build.VERSION.RELEASE+" API "+Build.VERSION.SDK_INT+"\nDelivery and CPU-side timings, not GPU duration or displayed FPS.\n"+String.join("\n---\n",reports);
+        String text="Orchard Glass Lab v0.3 | "+Build.MODEL+" | Android "+Build.VERSION.RELEASE+" API "+Build.VERSION.SDK_INT+"\nDelivery and CPU-side timings, not GPU duration or displayed FPS.\n"+String.join("\n---\n",reports);
         ((ClipboardManager)getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Orchard diagnostics",text));
         Toast.makeText(this,"Diagnostics copied",Toast.LENGTH_SHORT).show();
     }
@@ -103,11 +173,11 @@ public final class OfflineGlassLabActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16), dp(12), dp(16), dp(12));
         TextView title = new TextView(this);
-        title.setText("Orchard Glass Lab v0.2");
+        title.setText("Orchard Glass Lab v0.3");
         title.setTextSize(24);
         root.addView(title);
         TextView description = new TextView(this);
-        description.setText("Prismal optics · Android 10+ · tap a tab to select. Scroll controls below the preview.");
+        description.setText("Ultra · Prismal + Backdrop + QWEA0 optics. Tap the glass tabs; scroll below for controls.");
         root.addView(description);
         preview = new FrameLayout(this);
         preview.setBackgroundColor(0xff26394b);
@@ -140,7 +210,7 @@ public final class OfflineGlassLabActivity extends Activity {
             tab.setText(new String[]{"Chats","Calls","People","Settings"}[i]);
             tab.setTextSize(10);
             tab.setPadding(0,0,0,0);
-            tab.setOnClickListener(v->{selection=selected;updateMaterial();});
+            tab.setOnClickListener(v->select(selected));
             tabs.addView(tab,new LinearLayout.LayoutParams(0,-2,1f));
         }
         panel.addView(tabs);
@@ -165,6 +235,7 @@ public final class OfflineGlassLabActivity extends Activity {
         toggle.setOnCheckedChangeListener((button, checked) -> {
             glass = checked;
             if (session != null) session.setGlass(checked);
+            if(tabOverlay!=null)tabOverlay.invalidate();
         });
         panel.addView(toggle);
         Button move = new Button(this);
@@ -179,6 +250,14 @@ public final class OfflineGlassLabActivity extends Activity {
         slider(panel,"Dispersion",dispersion,v->dispersion=v);
         slider(panel,"Light",light,v->light=v);
         slider(panel,"Tint",tint,v->tint=v);
+        slider(panel,"Bevel thickness",bevel,v->bevel=v);
+        slider(panel,"Light angle",angle/(2f*(float)Math.PI),v->angle=v*2f*(float)Math.PI);
+        option(panel,"Seven-band spectral dispersion (Ultra)",spectral,v->spectral=v);
+        option(panel,"Adaptive local tint",adaptiveTint,v->adaptiveTint=v);
+        option(panel,"Independent selected-tab refraction",nestedLens,v->nestedLens=v);
+        option(panel,"Secondary reflection (Ultra)",reflection,v->reflection=v);
+        option(panel,"Enhanced opposing rim + shadow",rim,v->rim=v);
+        option(panel,"Elastic tab selection",animation,v->animation=v);
         setContentView(root);
     }
 
@@ -221,12 +300,18 @@ public final class OfflineGlassLabActivity extends Activity {
             @Override public void onSurfaceTextureUpdated(SurfaceTexture surface) {}
         });
         preview.addView(target, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
+        tabOverlay=new TabOverlay();
+        preview.addView(tabOverlay,new FrameLayout.LayoutParams(-1,-1));
         status.setText("Starting API 29+ GPU capture...");
     }
 
     @Override protected void onPause() {
         active = false;
         stopBenchmark();
+        if(selectionAnimator!=null) selectionAnimator.cancel();
+        selectedPosition=selection; press=0f;
+        if(tabOverlay!=null && preview!=null)preview.removeView(tabOverlay);
+        tabOverlay=null;
         TextureView old = texture;
         texture = null;
         LegacyGlassSession oldSession = session;
