@@ -52,7 +52,25 @@ final class LegacyGlassSession {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private RenderNode liveNode; // main-thread recording; immutable until producer and consumer complete
     private volatile float liveSelectionCenter=.5f,liveSelectionWidth;
-    private int liveUniform;
+    private int liveUniform, regionUniform, cornerUniform, surfaceUniform, compoundUniform;
+    private final boolean multiSurface;
+    /** Immutable UI-thread geometry snapshot; rectangles use page-local top-left pixel coordinates. */
+    static final class Region {
+        final int left,top,width,height;
+        final float corner,center,selection,press,compoundLeft,compoundRight,compoundGap;
+        Region(int left,int top,int width,int height,float corner,float center,float selection,float press){
+            this(left,top,width,height,corner,center,selection,press,0f,0f,0f);
+        }
+        Region(int left,int top,int width,int height,float corner,float center,float selection,float press,
+               float compoundLeft,float compoundRight,float compoundGap){
+            this.left=left;this.top=top;this.width=width;this.height=height;
+            this.corner=corner;this.center=center;this.selection=selection;this.press=press;
+            this.compoundLeft=compoundLeft;this.compoundRight=compoundRight;this.compoundGap=compoundGap;
+        }
+        boolean same(Region r){return r!=null&&left==r.left&&top==r.top&&width==r.width&&height==r.height&&corner==r.corner&&center==r.center&&selection==r.selection&&press==r.press&&compoundLeft==r.compoundLeft&&compoundRight==r.compoundRight&&compoundGap==r.compoundGap;}
+    }
+    private volatile Region[] regions=new Region[0];
+    void setRegions(Region[] value){regions=value;}
     void setLiveSelection(float center,float width) {
         liveSelectionCenter=center; liveSelectionWidth=width;
     }
@@ -182,14 +200,19 @@ final class LegacyGlassSession {
         this(output,width,height,revision,glass,reporter,null);
     }
     LegacyGlassSession(SurfaceTexture output,int width,int height,int revision,boolean glass,Reporter reporter,LiveSource liveSource) {
+        this(output,width,height,revision,glass,reporter,liveSource,false);
+    }
+    LegacyGlassSession(SurfaceTexture output,int width,int height,int revision,boolean glass,Reporter reporter,LiveSource liveSource,boolean multiSurface) {
         this.liveSource=liveSource;
+        this.multiSurface=multiSurface;
         this.output = output;
         this.width = Math.max(1, width);
         this.height = Math.max(1, height);
         this.reporter = reporter;
         this.glass = glass;
         latest = new AtomicInteger(revision);
-        float scale = Math.min(0.5f, CAPTURE_MAX_EDGE / (float) Math.max(this.width, this.height));
+        // Full-page multi-surface source, bounded independently from the legacy regional path.
+        float scale = Math.min(multiSurface?0.65f:0.5f, (multiSurface?1280:CAPTURE_MAX_EDGE) / (float) Math.max(this.width, this.height));
         captureWidth = Math.max(2, Math.round(this.width * scale));
         captureHeight = Math.max(2, Math.round(this.height * scale));
         quad.put(new float[]{-1,-1, 1,-1, -1,1, 1,1}).position(0);
@@ -290,6 +313,11 @@ final class LegacyGlassSession {
                 ai = GLES20.glGetUniformLocation(advancedProgram,"uInteraction");
                 ac = GLES20.glGetUniformLocation(advancedProgram,"uCinema");
                 liveUniform=GLES20.glGetUniformLocation(advancedProgram,"uLive");
+                regionUniform=GLES20.glGetUniformLocation(advancedProgram,"uRegion");
+                cornerUniform=GLES20.glGetUniformLocation(advancedProgram,"uCorner");
+                surfaceUniform=GLES20.glGetUniformLocation(advancedProgram,"uSurface");
+                compoundUniform=GLES20.glGetUniformLocation(advancedProgram,"uCompound");
+                GLES20.glUseProgram(advancedProgram);
                 GLES20.glUniform1i(GLES20.glGetUniformLocation(advancedProgram,"uBlurred"),1);
             } catch (RuntimeException e) {
                 advancedError = "Advanced shader unavailable: " + e.getMessage();
@@ -481,6 +509,7 @@ final class LegacyGlassSession {
                     latency,p50,p95,deliveries[sampleCount-1],sumProducer/delta,sumRecord/delta,sumSubmit/delta,
                     sumConsume/delta,sumSwap/delta,delta/elapsed,requestDelta,delta,hwuiResult,completedCount,
                     glass ? "on" : "off",m.quality,m.refraction,m.blur,m.dispersion,m.light,m.tint);
+            if(multiSurface)report+="\nShared backdrop surfaces: "+regions.length;
             report += String.format(Locale.US,"\nBevel %.2f | spectrum %s | adaptive tint %s | inner lens %s | reflection %s | rim %s | light angle %.2f",m.bevel,m.spectral,m.adaptiveTint,m.nestedLens,m.reflection,m.rim,m.angle);
             double p99=deliveries[Math.max(0,(int)Math.ceil(sampleCount*.99)-1)];
             report += String.format(Locale.US,"\nP99 %.1f ms | Gaussian %s %dx%d | blur submit last %.2f ms | fusion %s | caustic %.2f | separation %.2f",p99,m.gaussian&&!blurBroken&&m.quality==3,blurWidth,blurHeight,blurSubmitMs,m.fusion,m.caustic,m.separation);
@@ -497,6 +526,7 @@ final class LegacyGlassSession {
 
     // Two reusable downsampled FBOs. Only allocated if high-quality blur is requested.
     private void initBlur() {
+        // Reuse two blur targets across every surface. No per-control FBOs.
         blurWidth=Math.max(2,captureWidth/2);
         blurHeight=Math.max(2,captureHeight/2);
         blurH=link(GlassShaders.VERTEX,GlassShaders.BLUR_H);
@@ -594,6 +624,10 @@ final class LegacyGlassSession {
                 GLES20.glUniform4f(ai,m.reflection?1f:0f,m.rim?1f:0f,m.press,m.angle);
                 GLES20.glUniform4f(ac,useBlur?m.blur:0f,liveSource==null&&m.fusion?1f:0f,m.caustic,m.separation);
                 GLES20.glUniform3f(liveUniform,liveSource==null?0f:1f,liveSelectionCenter,liveSelectionWidth);
+                GLES20.glUniform4f(regionUniform,0f,0f,1f,1f);
+                GLES20.glUniform1f(cornerUniform,1f);
+                GLES20.glUniform1f(surfaceUniform,multiSurface?1f:0f);
+                GLES20.glUniform4f(compoundUniform,0f,0f,0f,0f);
                 GLES20.glActiveTexture(GLES20.GL_TEXTURE1);
                 // Distinct sampler units required even with blur disabled.
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D,useBlur?blurTextures[1]:0);
@@ -602,7 +636,29 @@ final class LegacyGlassSession {
             quad.position(0);
             GLES20.glEnableVertexAttribArray(drawPosition);
             GLES20.glVertexAttribPointer(drawPosition, 2, GLES20.GL_FLOAT, false, 0, quad);
-            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+            if(multiSurface) {
+                require(useAdvanced,"Multi-surface shader unavailable");
+                GLES20.glClearColor(0,0,0,0);
+                GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
+                GLES20.glEnable(GLES20.GL_BLEND);
+                GLES20.glBlendFunc(GLES20.GL_ONE,GLES20.GL_ONE_MINUS_SRC_ALPHA);
+                for(Region r:regions) {
+                    if(!GlassSurfaceGeometry.fits(r.left,r.top,r.width,r.height,width,height))continue;
+                    int bottom=GlassSurfaceGeometry.glBottom(r.top,r.height,height);
+                    GLES20.glViewport(r.left,bottom,r.width,r.height);
+                    GLES20.glUniform2f(advancedDimensions,r.width,r.height);
+                    GLES20.glUniform2f(advancedInputSize,Math.max(1f,captureWidth*r.width/(float)width),Math.max(1f,captureHeight*r.height/(float)height));
+                    GLES20.glUniform4f(regionUniform,r.left/(float)width,bottom/(float)height,r.width/(float)width,r.height/(float)height);
+                    GLES20.glUniform1f(cornerUniform,r.corner);
+                    GLES20.glUniform4f(compoundUniform,r.compoundLeft>0f?1f:0f,r.compoundLeft,r.compoundRight,r.compoundGap);
+                    GLES20.glUniform3f(liveUniform,1f,r.center,r.selection);
+                    GLES20.glUniform4f(ai,m.reflection?1f:0f,m.rim?1f:0f,r.press,m.angle);
+                    GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4);
+                }
+                GLES20.glDisable(GLES20.GL_BLEND);
+            } else {
+                GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4);
+            }
             GLES20.glDisableVertexAttribArray(drawPosition);
             require(GLES20.glGetError() == GLES20.GL_NO_ERROR, "GL drawing error");
             long swapStart=System.nanoTime();

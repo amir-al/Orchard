@@ -85,6 +85,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/glass-tests"
           javac -d "$RUNNER_TEMP/glass-tests" TMessagesProj/src/main/java/uz/unnarsx/cherrygram/glass/GlassFrameGate.java .github/ci/GlassFrameGateTest.java
           java -cp "$RUNNER_TEMP/glass-tests" uz.unnarsx.cherrygram.glass.GlassFrameGateTest
+          javac -d "$RUNNER_TEMP/glass-tests" TMessagesProj/src/main/java/uz/unnarsx/cherrygram/glass/GlassSurfaceGeometry.java .github/ci/GlassSurfaceGeometryTest.java
+          java -cp "$RUNNER_TEMP/glass-tests" uz.unnarsx.cherrygram.glass.GlassSurfaceGeometryTest
 
       - name: Test build infrastructure helpers
         shell: bash

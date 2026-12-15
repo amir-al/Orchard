@@ -6,11 +6,17 @@ import android.app.Activity;
 import android.content.pm.PackageManager;
 import android.graphics.Canvas;
 import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.MotionEvent;
+import android.view.inputmethod.InputMethodManager;
+import android.content.Context;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -34,8 +40,10 @@ import org.telegram.ui.Components.glass.GlassTabView;
 import org.telegram.ui.MainTabsLayout;
 import org.telegram.utils.glass.source.GlassSourceColor;
 import uz.unnarsx.cherrygram.glass.OrchardLiveTabs;
+import uz.unnarsx.cherrygram.glass.OrchardGlassSurfaces;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /** All fixtures are local and ephemeral. No login, contact access, database seeding or sends. */
 public final class OrchardOfflineActivity extends Activity {
@@ -48,9 +56,14 @@ public final class OrchardOfflineActivity extends Activity {
     private RecyclerListView list;
     private MainTabsLayout tabs;
     private BlurredBackgroundDrawable fallback;
-    private OrchardLiveTabs glass;
-    private TextView heading;
-    private Button glassButton;
+    private OrchardGlassSurfaces glass;
+    private final ArrayList<OrchardGlassSurfaces.Target> chrome=new ArrayList<>(),conversation=new ArrayList<>(),overlays=new ArrayList<>();
+    private TextView heading,glassButton,status,folderButton,backButton;
+    private LinearLayout searchRow,composer;
+    private FrameLayout modal;
+    private EditText search;
+    private String query="";
+    private int folder;
     private int selectedTab, activeChat=-1;
     private boolean resumed, ultra=true, dark;
     private int dp(float value){return AndroidUtilities.dp(value);}
@@ -84,35 +97,93 @@ public final class OrchardOfflineActivity extends Activity {
         getWindow().setNavigationBarColor(color(Theme.key_windowBackgroundWhite));
         getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
     }
+    private GradientDrawable pill(float radius) {
+        GradientDrawable bg=new GradientDrawable();
+        bg.setColor(color(Theme.key_windowBackgroundWhite));
+        bg.setCornerRadius(dp(radius));
+        bg.setStroke(dp(.65f),dark?0x405e7897:0x28738da4);
+        return bg;
+    }
+    private void glassTarget(View v,ArrayList<OrchardGlassSurfaces.Target> group,float corner,int inset) {
+        group.add(new OrchardGlassSurfaces.Target(v,corner,inset));
+    }
+    private TextView control(String text,int size,Runnable action) {
+        TextView v=new TextView(this);
+        v.setText(text);v.setTextSize(size);v.setGravity(Gravity.CENTER);
+        v.setTextColor(color(Theme.key_windowBackgroundWhiteBlackText));
+        v.setPadding(dp(8),0,dp(8),0);v.setBackground(pill(32));
+        v.setContentDescription(text);
+        if(action!=null){v.setOnClickListener(w->action.run());v.setFocusable(true);}
+        return v;
+    }
+    private LinearLayout row(){LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);return r;}
+    private void rowItem(LinearLayout row,View v,int width,int height,float weight,int gap){
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(width<0?width:dp(width),dp(height),weight);
+        lp.rightMargin=dp(gap);row.addView(v,lp);
+    }
+    private void publishTargets(){
+        if(glass==null)return;
+        ArrayList<OrchardGlassSurfaces.Target> all=new ArrayList<>(chrome);
+        all.addAll(conversation);all.addAll(overlays);glass.setTargets(all);
+    }
+    private void toggleUltra(){
+        ultra=!ultra;getPreferences(MODE_PRIVATE).edit().putBoolean("ultra",ultra).apply();
+        glassButton.setText(ultra?"Ultra Max: ON":"Ultra Max: OFF");stopGlass();startGlass();
+    }
+    private void toggleTheme(){
+        dark=!dark;getPreferences(MODE_PRIVATE).edit().putBoolean("dark",dark).apply();applyTheme();build();
+    }
     private void build(){
-        stopGlass();
+        stopGlass();chrome.clear();conversation.clear();overlays.clear();modal=null;composer=null;
         root=new FrameLayout(this);
+        root.setFocusableInTouchMode(true);
         root.setBackgroundColor(color(Theme.key_windowBackgroundWhite));
         root.setOnApplyWindowInsetsListener((v,insets)->{
             v.setPadding(insets.getSystemWindowInsetLeft(),insets.getSystemWindowInsetTop(),
                 insets.getSystemWindowInsetRight(),insets.getSystemWindowInsetBottom());
             return insets.consumeSystemWindowInsets();
         });
-        setContentView(root);
-        page=new CapturePage();
-        root.addView(page,new FrameLayout.LayoutParams(-1,-1));
+        setContentView(root);root.requestFocus();
+        page=new CapturePage();root.addView(page,new FrameLayout.LayoutParams(-1,-1));
         LinearLayout header=new LinearLayout(this);
-        header.setOrientation(LinearLayout.VERTICAL);
-        header.setBackgroundColor(color(Theme.key_windowBackgroundWhite));
-        heading=new TextView(this);
-        heading.setTextColor(color(Theme.key_windowBackgroundWhiteBlackText));
-        heading.setTextSize(20);heading.setPadding(dp(16),dp(8),dp(16),dp(2));
-        header.addView(heading,new LinearLayout.LayoutParams(-1,dp(38)));
-        LinearLayout tools=new LinearLayout(this);
-        glassButton=new Button(this);glassButton.setAllCaps(false);
-        glassButton.setText(ultra?"Ultra Max: ON":"Ultra Max: OFF");
-        glassButton.setOnClickListener(v->{ultra=!ultra;getPreferences(MODE_PRIVATE).edit().putBoolean("ultra",ultra).apply();glassButton.setText(ultra?"Ultra Max: ON":"Ultra Max: OFF");stopGlass();startGlass();});
-        tools.addView(glassButton,new LinearLayout.LayoutParams(0,dp(46),1));
-        Button themeButton=new Button(this);themeButton.setAllCaps(false);themeButton.setText(dark?"Light":"Dark");
-        themeButton.setOnClickListener(v->{dark=!dark;getPreferences(MODE_PRIVATE).edit().putBoolean("dark",dark).apply();applyTheme();build();});
-        tools.addView(themeButton,new LinearLayout.LayoutParams(0,dp(46),1));
+        header.setOrientation(LinearLayout.VERTICAL);header.setPadding(dp(12),dp(8),dp(12),0);
+        LinearLayout titleRow=row();
+        backButton=control("‹",30,()->{if(activeChat>=0){activeChat=-1;hideKeyboard();showPage();}else openSettings();});
+        backButton.setContentDescription("Back or offline controls");
+        rowItem(titleRow,backButton,44,44,0,6);glassTarget(backButton,chrome,1f,0);
+        heading=control("Orchard Offline",18,null);heading.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        heading.setSingleLine(true);rowItem(titleRow,heading,0,44,1,6);glassTarget(heading,chrome,1f,0);
+        TextView more=control("⋯",24,this::openSettings);more.setContentDescription("Offline settings and actions");
+        rowItem(titleRow,more,44,44,0,0);glassTarget(more,chrome,1f,0);
+        header.addView(titleRow);
+        LinearLayout tools=row();tools.setPadding(0,dp(6),0,0);
+        glassButton=control(ultra?"Ultra Max: ON":"Ultra Max: OFF",12,this::toggleUltra);
+        rowItem(tools,glassButton,0,32,1,6);glassTarget(glassButton,chrome,1f,0);
+        status=control(ultra?"Preparing":"Classic",11,null);
+        rowItem(tools,status,0,32,1,6);glassTarget(status,chrome,1f,0);
+        TextView themeButton=control(dark?"☀":"☾",20,this::toggleTheme);
+        themeButton.setContentDescription("Toggle light or dark theme");
+        rowItem(tools,themeButton,44,32,0,0);glassTarget(themeButton,chrome,1f,0);
         header.addView(tools);
-        root.addView(header,new FrameLayout.LayoutParams(-1,dp(84),Gravity.TOP));
+        searchRow=row();searchRow.setPadding(0,dp(6),0,0);
+        search=new EditText(this);
+        search.setSingleLine(true);search.setTextSize(15);search.setPadding(dp(16),0,dp(12),0);
+        search.setTextColor(color(Theme.key_windowBackgroundWhiteBlackText));
+        search.setHintTextColor(color(Theme.key_windowBackgroundWhiteGrayText));
+        search.setHint("Search conversations");search.setBackground(pill(24));search.setText(query);
+        search.addTextChangedListener(new TextWatcher(){
+            @Override public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            @Override public void onTextChanged(CharSequence s,int start,int before,int count){query=s.toString();if(activeChat<0&&list!=null)bindDialogs();}
+            @Override public void afterTextChanged(Editable e){}
+        });
+        rowItem(searchRow,search,0,42,1,6);glassTarget(search,chrome,1f,0);
+        folderButton=control(folder==0?"All":folder==1?"Unread":"Pinned",13,()->{
+            folder=(folder+1)%3;folderButton.setText(folder==0?"All":folder==1?"Unread":"Pinned");
+            if(activeChat<0&&list!=null)bindDialogs();
+        });
+        rowItem(searchRow,folderButton,72,42,0,0);glassTarget(folderButton,chrome,1f,0);
+        header.addView(searchRow);
+        root.addView(header,new FrameLayout.LayoutParams(-1,-2,Gravity.TOP));
         wrapper=new FrameLayout(this);
         wrapper.setClipChildren(false);wrapper.setClipToPadding(false);
         tabs=new MainTabsLayout(this,null);
@@ -122,7 +193,7 @@ public final class OrchardOfflineActivity extends Activity {
         for(int i=0;i<icons.length;i++){
             final int index=i;
             GlassTabView tab=GlassTabView.createMainTab(this,null,icons[i],labels[i]);
-            tab.setOnClickListener(v->{activeChat=-1;selectedTab=index;tabs.setTabSelected(v,true);showPage();});
+            tab.setOnClickListener(v->{activeChat=-1;selectedTab=index;tabs.setTabSelected(v,true);hideKeyboard();showPage();});
             tabs.addView(tab);tabs.setViewVisible(tab,true,false);
             if(i==0)tab.setCounter("12",false,false);
         }
@@ -131,6 +202,7 @@ public final class OrchardOfflineActivity extends Activity {
         BlurredBackgroundDrawableViewFactory factory=new BlurredBackgroundDrawableViewFactory(new ViewPositionWatcher(root),root,solid);
         fallback=factory.create(tabs,BlurredBackgroundProviderImpl.mainTabs(null));
         fallback.setRadius(dp(28));fallback.setPadding(dp(6));tabs.setBackground(fallback);
+        glassTarget(tabs,chrome,1f,dp(6));
         wrapper.addView(tabs,new FrameLayout.LayoutParams(-1,dp(68),Gravity.CENTER));
         FrameLayout.LayoutParams wp=new FrameLayout.LayoutParams(-1,dp(68),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
         wp.bottomMargin=dp(4);root.addView(wrapper,wp);
@@ -140,7 +212,7 @@ public final class OrchardOfflineActivity extends Activity {
         RecyclerListView view=new RecyclerListView(this);
         view.setLayoutManager(new LinearLayoutManager(this));
         view.setClipToPadding(false);
-        view.setPadding(0,dp(84),0,dp(80));
+        view.setPadding(0,dp(148),0,dp(80));
         view.addOnScrollListener(new RecyclerView.OnScrollListener(){
             @Override public void onScrolled(RecyclerView r,int dx,int dy){page.changed();}
         });
@@ -148,32 +220,85 @@ public final class OrchardOfflineActivity extends Activity {
         return view;
     }
     private void showPage(){
-        stopGlass();
+        closeModal();conversation.clear();
+        if(composer!=null){root.removeView(composer);composer=null;}
         page.removeAllViews();
         page.setBackgroundColor(color(Theme.key_windowBackgroundWhite));
         wrapper.setVisibility(activeChat>=0?View.GONE:View.VISIBLE);
-        heading.setText(activeChat>=0?"‹ "+dialogs.get(activeChat).name:"Orchard Offline · "+new String[]{"Chats","Contacts","Calls","Settings"}[selectedTab]);
-        heading.setOnClickListener(v->{if(activeChat>=0){activeChat=-1;showPage();}});
+        searchRow.setVisibility(activeChat>=0?View.GONE:View.VISIBLE);
+        backButton.setText(activeChat>=0?"‹":"☰");
+        heading.setText(activeChat>=0?dialogs.get(activeChat).name:new String[]{"Chats","Contacts","Calls","Settings"}[selectedTab]+" · Offline");
         list=newList();
         if(activeChat>=0){
             page.setBackgroundColor(dark?0xff152433:0xffd7e6cc);
-            list.setPadding(0,dp(90),0,dp(64));
+            list.setPadding(0,dp(96),0,dp(76));
             list.setAdapter(new MessagesAdapter());
             list.scrollToPosition(Math.max(0,messages.size()-1));
+            list.setOnItemLongClickListener((RecyclerListView.OnItemLongClickListener)(v,pos)->{openMessageMenu(pos);return true;});
             addComposer();
-        }else{
-            final ArrayList<DialogCell.CustomDialog> visible=new ArrayList<>();
-            for(int i=0;i<dialogs.size();i++){
-                if(selectedTab==0||selectedTab==1&&i%2==0||selectedTab==2&&i%3==0||selectedTab==3&&i<12)visible.add(dialogs.get(i));
-            }
-            list.setAdapter(new DialogAdapter(visible));
-            list.setOnItemClickListener((RecyclerListView.OnItemClickListener)(v,pos)->{
-                if(pos<0||pos>=visible.size())return;
-                openChat(dialogs.indexOf(visible.get(pos)));
-            });
+        }else bindDialogs();
+        page.changed();publishTargets();startGlass();
+    }
+    private void bindDialogs(){
+        if(list==null||activeChat>=0)return;
+        final ArrayList<DialogCell.CustomDialog> visible=new ArrayList<>();
+        String q=query.toLowerCase(Locale.ROOT).trim();
+        for(int i=0;i<dialogs.size();i++){
+            DialogCell.CustomDialog d=dialogs.get(i);
+            boolean tab=selectedTab==0||selectedTab==1&&i%2==0||selectedTab==2&&i%3==0||selectedTab==3&&i<12;
+            boolean filter=folder==0||folder==1&&d.unread_count>0||folder==2&&d.pinned;
+            if(tab&&filter&&(q.isEmpty()||d.name.toLowerCase(Locale.ROOT).contains(q)||d.message.toLowerCase(Locale.ROOT).contains(q)))visible.add(d);
         }
+        list.setAdapter(new DialogAdapter(visible));
+        list.setOnItemClickListener((RecyclerListView.OnItemClickListener)(v,pos)->{
+            if(pos>=0&&pos<visible.size()){hideKeyboard();openChat(dialogs.indexOf(visible.get(pos)));}
+        });
+        list.setOnItemLongClickListener((RecyclerListView.OnItemLongClickListener)(v,pos)->{
+            if(pos<0||pos>=visible.size())return false;
+            DialogCell.CustomDialog d=visible.get(pos);
+            openPanel(d.name,new String[]{d.pinned?"Unpin":"Pin",d.muted?"Unmute":"Mute","Mark read","Open chat"},
+                new Runnable[]{()->{d.pinned=!d.pinned;bindDialogs();},()->{d.muted=!d.muted;bindDialogs();},()->{d.unread_count=0;bindDialogs();},()->openChat(dialogs.indexOf(d))});
+            return true;
+        });
         page.changed();
-        startGlass();
+    }
+    private void hideKeyboard(){
+        View focus=getCurrentFocus();
+        if(focus!=null){InputMethodManager ime=(InputMethodManager)getSystemService(Context.INPUT_METHOD_SERVICE);if(ime!=null)ime.hideSoftInputFromWindow(focus.getWindowToken(),0);focus.clearFocus();}
+    }
+    private void openSettings(){
+        openPanel("Orchard · Offline controls",new String[]{ultra?"Disable Ultra Max":"Enable Ultra Max",dark?"Light appearance":"Dark appearance","Reset conversation filter","Close"},
+            new Runnable[]{this::toggleUltra,this::toggleTheme,()->{folder=0;search.setText("");folderButton.setText("All");bindDialogs();},()->{}});
+    }
+    private void openMessageMenu(int pos){
+        if(pos<0||pos>=messages.size())return;
+        openPanel("Local message actions",new String[]{"👍  React","♡  Like","Reply locally","Delete local message"},
+            new Runnable[]{()->addLocal("👍"),()->addLocal("♡"),()->addLocal("Reply to message "+(pos+1)),()->{if(pos<messages.size()){messages.remove(pos);list.getAdapter().notifyItemRemoved(pos);page.changed();}}});
+    }
+    private void openPanel(String title,String[] names,Runnable[] actions){
+        closeModal();hideKeyboard();
+        modal=new FrameLayout(this);modal.setClickable(true);modal.setOnClickListener(v->closeModal());
+        root.addView(modal,new FrameLayout.LayoutParams(-1,-1));
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setBackground(pill(28));panel.setPadding(dp(16),dp(14),dp(16),dp(14));panel.setClickable(true);
+        TextView label=new TextView(this);label.setText(title);label.setTextSize(18);label.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
+        label.setTextColor(color(Theme.key_windowBackgroundWhiteBlackText));label.setGravity(Gravity.CENTER);
+        panel.addView(label,new LinearLayout.LayoutParams(-1,dp(40)));
+        for(int i=0;i<names.length;i++){
+            final Runnable action=actions[i];
+            TextView item=new TextView(this);item.setText(names[i]);item.setTextSize(16);item.setGravity(Gravity.CENTER_VERTICAL);
+            item.setTextColor(color(Theme.key_windowBackgroundWhiteBlackText));item.setPadding(dp(14),0,dp(14),0);
+            item.setOnClickListener(v->{closeModal();action.run();});item.setFocusable(true);
+            panel.addView(item,new LinearLayout.LayoutParams(-1,dp(48)));
+        }
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);
+        lp.leftMargin=dp(16);lp.rightMargin=dp(16);lp.bottomMargin=dp(activeChat>=0?76:86);
+        modal.addView(panel,lp);glassTarget(panel,overlays,.32f,0);
+        // Keep only the modal lens when it is open, avoiding overlapping unrelated glass geometry.
+        if(glass!=null)glass.setTargets(overlays);page.changed();
+    }
+    private void closeModal(){
+        if(modal!=null){root.removeView(modal);modal=null;overlays.clear();publishTargets();}
     }
     private void openChat(int index){
         if(index<0)return;
@@ -191,20 +316,26 @@ public final class OrchardOfflineActivity extends Activity {
         m.peer_id=new TLRPC.TL_peerUser();m.peer_id.user_id=outgoing?m.dialog_id:0;
         return new MessageObject(0,m,true,false);
     }
+    private void addLocal(String text){
+        text=text.trim();if(text.isEmpty()||messages.size()>=300||activeChat<0)return;
+        messages.add(message(text,true,messages.size()));list.getAdapter().notifyItemInserted(messages.size()-1);
+        list.scrollToPosition(messages.size()-1);page.changed();
+    }
     private void addComposer(){
-        // Local-only input fixture; real ChatActivityEnterView is not yet isolated from accounts.
-        LinearLayout composer=new LinearLayout(this);
-        composer.setGravity(Gravity.CENTER_VERTICAL);composer.setPadding(dp(8),0,dp(8),0);
-        composer.setBackgroundColor(color(Theme.key_windowBackgroundWhite));
-        EditText input=new EditText(this);input.setSingleLine(false);input.setMaxLines(3);
-        input.setHint("Local message (not sent)");input.setTextColor(color(Theme.key_windowBackgroundWhiteBlackText));
-        composer.addView(input,new LinearLayout.LayoutParams(0,-2,1));
-        Button send=new Button(this);send.setText("Add");
-        send.setOnClickListener(v->{String text=input.getText().toString().trim();if(text.isEmpty()||messages.size()>=300)return;
-            messages.add(message(text,true,messages.size()));list.getAdapter().notifyItemInserted(messages.size()-1);
-            list.scrollToPosition(messages.size()-1);input.setText("");page.changed();});
-        composer.addView(send,new LinearLayout.LayoutParams(-2,-2));
-        page.addView(composer,new FrameLayout.LayoutParams(-1,dp(60),Gravity.BOTTOM));
+        // Local-only interactive input and real glass chrome; no network send.
+        composer=row();composer.setPadding(dp(12),dp(4),dp(12),dp(6));
+        TextView attachment=control("+",28,()->openPanel("Local attachments",new String[]{"Photo placeholder","Document placeholder","Voice placeholder","Cancel"},
+            new Runnable[]{()->addLocal("📷  Photo (offline fixture)"),()->addLocal("📄  Document (offline fixture)"),()->addLocal("🎙  Voice message (offline fixture)"),()->{}}));
+        attachment.setContentDescription("Add local attachment");rowItem(composer,attachment,44,50,0,6);
+        EditText input=new EditText(this);input.setSingleLine(true);input.setTextSize(16);
+        input.setPadding(dp(16),0,dp(10),0);input.setHint("Message · local only");
+        input.setHintTextColor(color(Theme.key_windowBackgroundWhiteGrayText));
+        input.setTextColor(color(Theme.key_windowBackgroundWhiteBlackText));input.setBackground(pill(28));
+        rowItem(composer,input,0,50,1,6);
+        TextView send=control("↑",28,()->{String value=input.getText().toString();if(!value.trim().isEmpty()){addLocal(value);input.setText("");}});
+        send.setContentDescription("Add local message");rowItem(composer,send,48,50,0,0);
+        conversation.add(new OrchardGlassSurfaces.Target(composer,attachment,input,send));
+        root.addView(composer,new FrameLayout.LayoutParams(-1,dp(64),Gravity.BOTTOM));
     }
     private final class DialogAdapter extends RecyclerListView.SelectionAdapter{
         final List<DialogCell.CustomDialog> rows;
@@ -221,7 +352,7 @@ public final class OrchardOfflineActivity extends Activity {
     }
     private final class MessagesAdapter extends RecyclerListView.SelectionAdapter{
         @Override public int getItemCount(){return messages.size();}
-        @Override public boolean isEnabled(RecyclerView.ViewHolder holder){return false;}
+        @Override public boolean isEnabled(RecyclerView.ViewHolder holder){return true;}
         @Override public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent,int type){
             ChatMessageCell c=new ChatMessageCell(OrchardOfflineActivity.this,0,false,null,null);
             c.setDelegate(new ChatMessageCell.ChatMessageCellDelegate(){});
@@ -247,13 +378,16 @@ public final class OrchardOfflineActivity extends Activity {
         }
     }
     private void startGlass(){
-        if(!resumed||!ultra||activeChat>=0||glass!=null||root==null)return;
-        glass=OrchardLiveTabs.forOffline(root,wrapper,tabs,fallback,dp(6),()->activeChat<0?page:null);
-        glass.start();
+        if(!resumed||!ultra||glass!=null||root==null){if(!ultra&&status!=null)status.setText("Classic");return;}
+        glass=new OrchardGlassSurfaces(root,page,text->{
+            if(status!=null)status.setText(text.replace("Ultra Max · ",""));
+        });
+        publishTargets();glass.start();
     }
     private void stopGlass(){if(glass!=null){glass.stop();glass=null;}}
+    @Override public boolean dispatchTouchEvent(MotionEvent event){if(glass!=null)glass.onTouch(event);return super.dispatchTouchEvent(event);}
     @Override protected void onResume(){super.onResume();resumed=true;startGlass();}
     @Override protected void onPause(){resumed=false;stopGlass();super.onPause();}
     @Override protected void onDestroy(){stopGlass();super.onDestroy();}
-    @Override public void onBackPressed(){if(activeChat>=0){activeChat=-1;showPage();}else super.onBackPressed();}
+    @Override public void onBackPressed(){if(modal!=null){closeModal();}else if(activeChat>=0){activeChat=-1;hideKeyboard();showPage();}else super.onBackPressed();}
 }

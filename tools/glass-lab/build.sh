@@ -19,7 +19,7 @@ glass="$src/uz/unnarsx/cherrygram/glass"
 capture="$src/org/telegram/ui/Components/blur3/capture"
 javac --release 17 -encoding UTF-8 -classpath "$jar" -d "$work/classes" \
   "$work/annotations/androidx/annotation/RequiresApi.java" \
-  "$glass/GlassFrameGate.java" "$glass/GlassShaders.java" "$glass/LegacyGlassSession.java" \
+  "$glass/GlassFrameGate.java" "$glass/GlassSurfaceGeometry.java" "$glass/GlassShaders.java" "$glass/LegacyGlassSession.java" \
   "$capture/IBlur3Capture.java" "$capture/IBlur3Hash.java" tools/glass-lab/OfflineGlassLabActivity.java
 mapfile -d '' classes < <(find "$work/classes" -name '*.class' -print0)
 "$tools/d8" --min-api 29 --lib "$jar" --output "$work/dex" "${classes[@]}"

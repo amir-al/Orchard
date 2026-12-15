@@ -161,6 +161,10 @@ final class GlassShaders {
             uniform vec4 uCinema; // gaussian blend, fusion, caustic, separation
             uniform sampler2D uBlurred;
             uniform vec3 uLive; // enabled, actual tab center (UV), actual tab width (UV)
+            uniform vec4 uRegion; // region origin and extent in full captured backdrop (GL UV)
+            uniform float uCorner; // fraction of maximum rounded corner radius
+            uniform float uSurface; // multi-surface transmission and interactive optics
+            uniform vec4 uCompound; // enabled, left and right width fractions, gap fraction
             varying mediump vec2 vUv;
             
             float sdRoundedRectRealistic(vec2 coord, vec2 halfSize, float radius) {
@@ -194,14 +198,17 @@ final class GlassShaders {
                 return clamp(mix(vec3(L), rgb, sat), 0.0, 1.0);
             }
             
+            vec2 backdropUV(vec2 uv) {
+                vec2 inset = 0.5 / uInputSize * uRegion.zw;
+                return clamp(uRegion.xy + uv*uRegion.zw,inset,vec2(1.0)-inset);
+            }
             vec3 backdrop(vec2 uv) {
-                vec2 inset = 0.5 / uInputSize;
-                return texture2D(uBackdrop, (uTransform * vec4(clamp(uv, inset, 1.0-inset),0.0,1.0)).xy).rgb;
+                return texture2D(uBackdrop, (uTransform * vec4(backdropUV(uv),0.0,1.0)).xy).rgb;
             }
             vec3 filtered(vec2 uv, vec2 tap) {
                 vec3 rgb = backdrop(uv);
                 if (uCinema.x > 0.001) {
-                    return mix(rgb,texture2D(uBlurred,clamp(uv,vec2(0.0),vec2(1.0))).rgb,uCinema.x);
+                    return mix(rgb,texture2D(uBlurred,backdropUV(uv)).rgb,uCinema.x);
                 }
                 if (uMaterial.y > 0.01) {
                     rgb = rgb * 0.40 + (backdrop(uv+vec2(tap.x,0.0)) + backdrop(uv-vec2(tap.x,0.0))
@@ -235,6 +242,18 @@ final class GlassShaders {
                 return mix(b,a,h)-k*h*(1.0-h);
             }
             float fusedDistance(vec2 p,vec2 halfSize,float radius) {
+                if(uCompound.x>0.5) {
+                    // Real composer geometry, using QWEA0's previously ported smooth minimum.
+                    float full=halfSize.x*2.0;
+                    float lw=full*uCompound.y, rw=full*uCompound.z, gap=full*uCompound.w;
+                    float mw=max(0.001,full-lw-rw-2.0*gap);
+                    float lr=min(radius,lw*0.5),rr=min(radius,rw*0.5),mr=min(radius,mw*0.5);
+                    float a=sdRoundedRectRealistic(p-vec2(-halfSize.x+lw*0.5,0.0),vec2(lw*0.5,halfSize.y),lr);
+                    float b=sdRoundedRectRealistic(p-vec2((lw-rw)*0.5,0.0),vec2(mw*0.5,halfSize.y),mr);
+                    float c=sdRoundedRectRealistic(p-vec2(halfSize.x-rw*0.5,0.0),vec2(rw*0.5,halfSize.y),rr);
+                    float k=max(0.0001,radius*(0.66+0.28*uInteraction.z));
+                    return sminPoly(sminPoly(a,b,k),c,k);
+                }
                 float d=sdRoundedRectRealistic(p,halfSize,radius);
                 if(uCinema.y>0.5) {
                     vec2 orb=vec2((uStyle.y-1.5)*halfSize.x*0.5,radius*(1.12+uCinema.w*1.15));
@@ -252,7 +271,7 @@ final class GlassShaders {
                 vec2 p = (vUv - vec2(0.5, 0.20)) * scale;
                 if (uLive.x > 0.5) {
                     halfSize = scale * 0.5 - vec2(1.0/unit);
-                    radius = min(halfSize.x,halfSize.y);
+                    radius = min(halfSize.x,halfSize.y)*clamp(uCorner,0.12,1.0);
                     p = (vUv-vec2(0.5))*scale;
                 }
                 float d = fusedDistance(p,halfSize,radius);
@@ -268,7 +287,7 @@ final class GlassShaders {
                 float band = max(aa,radius * mix(0.35,0.95,uOptics.x));
                 vec2 outward = gradSdRoundedRectRealistic(p,halfSize,radius);
                 // Evaluate the merged field gradient only close to the secondary lens.
-                if (uCinema.y>0.5 && p.y>radius*0.30) {
+                if ((uCinema.y>0.5 && p.y>radius*0.30) || (uCompound.x>0.5 && d>-radius*0.94)) {
                     vec2 e=vec2(max(aa*0.75,0.0001),0.0);
                     vec2 n=vec2(fusedDistance(p+e.xy,halfSize,radius)-fusedDistance(p-e.xy,halfSize,radius),
                                 fusedDistance(p+e.yx,halfSize,radius)-fusedDistance(p-e.yx,halfSize,radius));
@@ -290,6 +309,14 @@ final class GlassShaders {
                 // Mix Prismal's softened profile with QWEA0's inverse-power bevel.
                 float slope = mix(lens,bevelSlope(deep),0.60);
                 vec2 offset = (-outward*slope*0.29 + ray.xy*grazing*0.08)*radius*uMaterial.x/scale;
+                // Bounded magnification inspired by QWEA0's no-fold refraction approach.
+                // Keep the new surface-specific profile inside its physical bevel.
+                if(uSurface>0.5) {
+                    offset *= 1.0+0.22*uInteraction.z;
+                    vec2 px=offset*scale;
+                    float maxDisplacement=max(aa,band*0.52);
+                    offset=px*min(1.0,maxDisplacement/max(length(px),0.00001))/scale;
+                }
                 vec2 uv = vUv+offset;
                 vec2 tap = (uMaterial.y * 2.4)/uInputSize;
                 vec3 color = filtered(uv,tap);
@@ -345,6 +372,16 @@ final class GlassShaders {
                     float causticDot=dot(normalize(vec3(-outward*menCirc,0.45)),Lp);
                     float caustic=pow(max(causticDot,0.0),7.0)*uCinema.z*grazing;
                     color+=caustic*vec3(1.0,0.96,0.90)*0.20;
+                }
+                // Higher-order directional rim, clear central transmission and a touch-responsive highlight.
+                if(uSurface>0.5) {
+                    float fine=1.0-smoothstep(aa*0.35,aa*1.35,edge);
+                    float broad=exp(-edge/max(aa,radius*0.20))*grazing;
+                    float glint=pow(max(0.0,dot(outward,lightDir)),9.0);
+                    float under=pow(max(0.0,dot(outward,-lightDir)),5.0);
+                    color+=vec3(1.0,0.99,0.96)*(fine*(0.15+0.32*glint)+broad*0.09*under)*uMaterial.w;
+                    color*=1.0-0.045*broad*(1.0-glint);
+                    color=mix(color,vec3(0.96,0.985,1.0),uInteraction.z*0.06*grazing);
                 }
                 // Independent refracting inner selection, with bounded press deformation.
                 float cell = halfSize.x * 0.5;
