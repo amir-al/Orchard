@@ -31,7 +31,7 @@ keytool -genkeypair -keystore "$work/preview.p12" -storetype PKCS12 -storepass "
 "$tools/apksigner" sign --ks "$work/preview.p12" --ks-pass "pass:$pass" --key-pass "pass:$pass" --out dist-glass-lab/Orchard-Glass-Lab.apk "$work/aligned.apk"
 "$tools/apksigner" verify --verbose --print-certs dist-glass-lab/Orchard-Glass-Lab.apk
 "$tools/aapt" dump badging dist-glass-lab/Orchard-Glass-Lab.apk > "$work/badging.txt"
-grep -q "package: name='io.github.amir_al.orchard.glasslab'" "$work/badging.txt"
+grep -q "package: name='io.github.amiral.orchard.glasslab'" "$work/badging.txt"
 grep -q "sdkVersion:'29'" "$work/badging.txt"
 if grep -q '^uses-permission:' "$work/badging.txt"; then echo "Unexpected permission"; exit 1; fi
 # Include source provenance and attribution beside the APK.

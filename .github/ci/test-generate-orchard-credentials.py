@@ -32,7 +32,7 @@ class CredentialTests(unittest.TestCase):
             g.credentials("unknown", self.env)
 
     def test_sms_hash(self):
-        self.assertEqual(g.sms_hash(g.PACKAGE, b"test certificate"), "OWyLiwzCZIR")
+        self.assertEqual(g.sms_hash(g.PACKAGE, b"test certificate"), "cMs/5rS5IJa")
         self.assertNotEqual(g.sms_hash(g.PACKAGE, b"test certificate"), g.sms_hash(g.PACKAGE, b"other certificate"))
         with self.assertRaises(ValueError):
             g.sms_hash("wrong.package", b"certificate")

@@ -28,7 +28,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
-      CHERRYGRAM_PACKAGE: io.github.amir_al.orchard
+      CHERRYGRAM_PACKAGE: io.github.amiral.orchard
       BUILD_MODE: ${{ inputs.mode || (github.ref == 'refs/heads/orchard-glass' && contains(github.event.head_commit.message, '[apk]') && 'arm64' || github.ref == 'refs/heads/orchard-glass' && contains(github.event.head_commit.message, '[check-apk]') && 'check-arm64' || 'fast') }}
     steps:
       - name: Validate requested build and release configuration

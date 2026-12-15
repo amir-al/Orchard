@@ -11,7 +11,7 @@ from pathlib import Path
 
 VALIDATION_MODES = {"fast", "check-arm64", "check-full"}
 RELEASE_MODES = {"arm64", "full"}
-PACKAGE = "io.github.amir_al.orchard"
+PACKAGE = "io.github.amiral.orchard"
 
 def credentials(mode, env):
     if mode in VALIDATION_MODES:
