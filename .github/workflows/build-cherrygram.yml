@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Source check, packaging check (no APK upload), or signed release APK'
+        description: 'Source check, packaging check, offline test APK, or signed release APK'
         type: choice
-        options: [fast, check-arm64, check-full, arm64, full]
+        options: [fast, check-arm64, check-full, offline-arm64, arm64, full]
         default: fast
       version_code:
         description: 'Optional base APP_VERSION_CODE (APK version code is ten times this)'
@@ -24,5 +24,5 @@ jobs:
     steps:
       - name: Require the Orchard development branch
         run: |
-          echo "::error::Select orchard-glass in the Run workflow branch picker. Use check-arm64 for unsigned-configuration packaging validation (no APK upload), or arm64 for a signed APK with all seven repository secrets. The main branch is only a reference snapshot."
+          echo "::error::Select orchard-glass in the Run workflow branch picker. Use offline-arm64 for the isolated offline test APK, check-arm64 for packaging validation (no upload), or arm64 for a signed Messenger APK with all seven repository secrets. The main branch is only a reference snapshot."
           exit 1
