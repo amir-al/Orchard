@@ -120,6 +120,8 @@ object DonatesManager {
         targetSet: MutableSet<Long>,
         fallback: suspend (Context) -> Unit
     ) {
+        // Unconfigured upstream services must not attempt network or app-directory I/O.
+        if (urlString.isBlank() || fileName.isBlank()) return
         withContext(Dispatchers.IO) {
             try {
                 val url = URL(urlString)
@@ -179,6 +181,7 @@ object DonatesManager {
         fileName: String,
         targetSet: MutableSet<Long>
     ) {
+        if (fileName.isBlank()) return
         withContext(Dispatchers.IO) {
             try {
                 val file = File(context.filesDir, fileName)
@@ -273,6 +276,7 @@ object DonatesManager {
         updateListColors(context, GITLAB_RAW_URL_BADGE_COLORS, FILE_NAME_BADGE_COLORS)
 
     private suspend fun updateListColors(context: Context, urlString: String, fileName: String) {
+        if (urlString.isBlank() || fileName.isBlank()) return
         withContext(Dispatchers.IO) {
             try {
                 val url = URL(urlString)
@@ -335,6 +339,7 @@ object DonatesManager {
     }
 
     private suspend fun loadLocalBadgeColors(context: Context, fileName: String) {
+        if (fileName.isBlank()) return
         withContext(Dispatchers.IO) {
             try {
                 val file = File(context.filesDir, fileName)

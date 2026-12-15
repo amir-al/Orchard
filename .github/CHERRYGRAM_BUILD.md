@@ -8,14 +8,15 @@ Add these Actions repository secrets under Settings â†’ Secrets and variables â†
 
 | Secret | Value |
 |---|---|
-| CHERRYGRAM_EXTRA_KT_BASE64 | Base64-encoded complete Extra.kt compatible with this source revision, including your own Telegram API credentials and required configuration. |
+| ORCHARD_TELEGRAM_API_ID | Decimal API ID from your own application at my.telegram.org. |
+| ORCHARD_TELEGRAM_API_HASH | 32-character hexadecimal API hash from the same application. |
 | CHERRYGRAM_KEYSTORE_BASE64 | Base64-encoded authorized Android signing keystore. |
 | CHERRYGRAM_STORE_PASSWORD | Keystore password. |
 | CHERRYGRAM_KEY_ALIAS | Signing key alias. |
 | CHERRYGRAM_KEY_PASSWORD | Signing key password. |
 | CHERRYGRAM_GOOGLE_SERVICES_JSON_BASE64 | Base64-encoded google-services.json from your own Firebase project, registered for io.github.amir_al.orchard. |
 
-Use `base64 -w0 FILE` on Linux or `base64 < FILE | tr -d '\n'` on macOS. Never commit these values or send them in chat. The upstream public source omits Extra.kt; its reproducible-build branch provides a starting template but this version may require additional declarations. Obtain your Telegram API credentials at https://my.telegram.org. Firebase configuration should be for your own project before production use.
+Use `base64 -w0 FILE` on Linux or `base64 < FILE | tr -d '\n'` on macOS. Never commit these values or send them in chat. Orchard now tracks a public Extra.kt compatibility implementation. The workflow generates only OrchardBuildCredentials.kt from validated API credentials and the signing certificate; the old CHERRYGRAM_EXTRA_KT_BASE64 secret is no longer needed. Obtain your Telegram API credentials at https://my.telegram.org. Firebase configuration should be for your own project before production use.
 
 ## Updating an installed app
 
@@ -27,7 +28,7 @@ If running a manual workflow from the Actions page, note GitHub requires workflo
 
 ## Automatic compile check
 
-In `fast`, `check-arm64` and `check-full` modes, Actions uses a CI-only copy of the upstream reproducible-build template and a disposable key. These modes never upload a Messenger APK. Signed `arm64` and `full` builds fail immediately if any release secret is missing, rather than silently falling back to placeholder validation. It is not a usable app configuration. A real release still needs a complete, compatible Extra.kt and your permanent signing key. Never reuse the disposable CI key. The public source also contains private-configuration-dependent account checks; the CI template is not an audited replacement for that configuration.
+In `fast`, `check-arm64` and `check-full` modes, Actions generates synthetic credentials and uses a disposable key with the same checked-in Extra.kt. These modes never upload a Messenger APK. Signed `arm64` and `full` builds fail immediately if any release secret is missing, rather than silently falling back to placeholder validation. It is not a usable app configuration. A real release still needs your Telegram API credentials, Firebase configuration and permanent signing key. Never reuse the disposable CI key. The public source also contains private-configuration-dependent account checks; the CI template is not an audited replacement for that configuration.
 
 ## Creating your own signing key
 
@@ -55,8 +56,8 @@ The published reproducible source at upstream commit `8782f154836876fad2950ad4a8
 | fast | Ordinary pushes; manual | Kotlin/Java compilation; no packaging |
 | check-arm64 | Manual; `[check-apk]` push to orchard-glass | Runtime dependency preflight, ARM64 assembly and verification; no upload |
 | check-full | Manual | Preflight, multi-ABI assembly and verification; no upload |
-| arm64 | Manual; `[apk]` push to orchard-glass | Signed ARM64 APK; all six secrets required |
-| full | Manual | Signed multi-ABI APKs; all six secrets required |
+| arm64 | Manual; `[apk]` push to orchard-glass | Signed ARM64 APK; all seven secrets required |
+| full | Manual | Signed multi-ABI APKs; all seven secrets required |
 
 The APK modes first resolve the standalone runtime graph and download external artifacts with a single Gradle worker, before compilation and native assembly. This preflight does not replace full assembly. The retry helper handles HTTP 429/502/503/504 with five attempts, exponential backoff and jitter; ordinary compilation errors fail immediately. Tests for the retry helper run without real network requests or sleeps. No repository mirrors or dependency versions are changed.
 
@@ -70,6 +71,12 @@ The public upstream snapshot also lacks the reaction-glass and profile-effects c
 
 The `orchard-glass` branch uses `io.github.amir_al.orchard`. Source namespaces and launcher alias class names inherited from Cherrygram are intentionally retained for compatibility and attribution. Contacts account type, MIME types and authenticator target package use the new ID. Upstream main verified at 1e1d11303c954ef614f47fcc3fc78d92d5e438d8 (zero commits behind before this patch); reproducible compatibility source 8782f154836876fad2950ad4a818b2cfde5fad56. The `local-features` baseline is unchanged.
 
-A push to orchard-glass with [check-apk] in the commit message requests credential-free ARM64 packaging validation; [apk] requests signed ARM64 assembly. Ordinary pushes remain fast checks. Release artifact publication still requires all six release secrets including Firebase registered for the new package. No official or fake Telegram credentials are used for an installable messaging release.
+A push to orchard-glass with [check-apk] in the commit message requests credential-free ARM64 packaging validation; [apk] requests signed ARM64 assembly. Ordinary pushes remain fast checks. Release artifact publication still requires all seven release secrets including Firebase registered for the new package. No official or fake Telegram credentials are used for an installable messaging release.
 
 The independent workflow **Orchard Glass Lab (offline APK)** packages the exact same legacy renderer, shader and capture-interface sources as the experimental branch into a tiny standalone Android 10+ activity, with no network permission, no Telegram credentials and no native Telegram libraries. Its package is `io.github.amir_al.orchard.glasslab`; it is not the messenger and does not replace it. The CI-generated disposable signing key is suitable only for this offline lab; uninstall the previous lab if a later build has a different signature. It cannot be used to sign a real Orchard release. Download the artifact ZIP, extract the APK and install it. This is a hardware test vehicle, not proof of actual chat rendering performance.
+
+## Orchard-owned release configuration
+
+Only the seven named Actions secrets are required. No private Kotlin source is accepted. The generated OrchardBuildCredentials.kt and local signing/Firebase inputs are gitignored; CI deletes generated credentials and never uploads placeholder builds. API ID/hash are format-checked, not validated against Telegram servers until login. The SMS Retriever app hash is derived from the signing certificate and package. Google ID-token login, official-app passkeys and Firebase Phone Number Verification remain disabled until a separately authorized and tested integration exists; normal Telegram phone/email-code/2FA flows must be device-tested. Firebase project registration is checked structurally, not authenticated to Firebase servers. Configure the Android package io.github.amir_al.orchard and register your signing certificate fingerprints if needed for your Firebase features.
+
+The legacy private compatibility fields remain unconfigured; blank donation and badge list endpoints are ignored rather than opened or treated as app-directory filenames. No license or Telegram Premium entitlement is granted. This is not a full runtime security audit: inherited Cherrygram remote configuration, updater, analytics and other public-service callers need a separate review before broader distribution. The first release is for controlled device testing, not public production use.

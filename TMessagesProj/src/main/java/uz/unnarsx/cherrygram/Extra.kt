@@ -25,9 +25,11 @@ import uz.unnarsx.cherrygram.core.CherrygramLogger
 import uz.unnarsx.cherrygram.core.helpers.CGResourcesHelper
 import uz.unnarsx.cherrygram.helpers.UserHelper
 
-// CI-only stand-in for private upstream configuration. Never use as a runtime/release configuration.
+// Orchard's public compatibility implementation, adapted from the public reproducible-build source.
+// Only credentials are generated; unpublished private upstream services remain unconfigured.
 object Extra {
-    // These are compile-time stand-ins, not recovered upstream values.
+    // Legacy compatibility markers, not upstream keys or account entitlements.
+    // Do not populate with guessed private values.
     val HASH_ARRAY = arrayOf("ci-only-not-a-real-configuration")
     val APP_ARRAY = arrayOf("ci-only-not-a-real-configuration")
     val SMS_ARRAY = arrayOf("ci-only-not-a-real-configuration")
@@ -50,15 +52,15 @@ object Extra {
     // https://core.telegram.org/api/obtaining_api_id
 
     fun getAppID() : Int {
-        return 12345678
+        return OrchardBuildCredentials.API_ID
     }
 
     fun getAppHash() : String {
-        return "abcdefg"
+        return OrchardBuildCredentials.API_HASH
     }
 
     // https://developers.google.com/identity/sms-retriever/verify#computing_your_apps_hash_string
-    const val SMS_HASH = ""
+    const val SMS_HASH = OrchardBuildCredentials.SMS_HASH
 
     /** Donates links start */
     val FILE_NAME_HASH = arrayOf("")
