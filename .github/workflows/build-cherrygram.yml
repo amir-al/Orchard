@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Fast source check, ARM64 APK, or all supported APKs'
+        description: 'Source check, packaging check (no APK upload), or signed release APK'
         type: choice
-        options: [fast, arm64, full]
+        options: [fast, check-arm64, check-full, arm64, full]
         default: fast
       version_code:
         description: 'Optional base APP_VERSION_CODE (APK version code is ten times this)'
@@ -29,8 +29,39 @@ jobs:
     timeout-minutes: 180
     env:
       CHERRYGRAM_PACKAGE: io.github.amir_al.orchard
-      BUILD_MODE: ${{ inputs.mode || (github.ref == 'refs/heads/orchard-glass' && contains(github.event.head_commit.message, '[apk]') && 'arm64' || 'fast') }}
+      BUILD_MODE: ${{ inputs.mode || (github.ref == 'refs/heads/orchard-glass' && contains(github.event.head_commit.message, '[apk]') && 'arm64' || github.ref == 'refs/heads/orchard-glass' && contains(github.event.head_commit.message, '[check-apk]') && 'check-arm64' || 'fast') }}
     steps:
+      - name: Validate requested build and release configuration
+        env:
+          CHERRYGRAM_EXTRA_KT_BASE64: ${{ secrets.CHERRYGRAM_EXTRA_KT_BASE64 }}
+          CHERRYGRAM_KEYSTORE_BASE64: ${{ secrets.CHERRYGRAM_KEYSTORE_BASE64 }}
+          CHERRYGRAM_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.CHERRYGRAM_GOOGLE_SERVICES_JSON_BASE64 }}
+          CHERRYGRAM_STORE_PASSWORD: ${{ secrets.CHERRYGRAM_STORE_PASSWORD }}
+          CHERRYGRAM_KEY_ALIAS: ${{ secrets.CHERRYGRAM_KEY_ALIAS }}
+          CHERRYGRAM_KEY_PASSWORD: ${{ secrets.CHERRYGRAM_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          case "$BUILD_MODE" in
+            fast|check-arm64|check-full)
+              echo "## Validation only: $BUILD_MODE (no Messenger APK upload)" >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            arm64|full)
+              missing=0
+              for name in CHERRYGRAM_EXTRA_KT_BASE64 CHERRYGRAM_KEYSTORE_BASE64 CHERRYGRAM_GOOGLE_SERVICES_JSON_BASE64 CHERRYGRAM_STORE_PASSWORD CHERRYGRAM_KEY_ALIAS CHERRYGRAM_KEY_PASSWORD; do
+                if [[ -z "${!name}" ]]; then
+                  echo "::error::Missing repository Actions secret: $name"
+                  missing=1
+                fi
+              done
+              if (( missing )); then
+                echo "## Release blocked: supply all six Actions secrets, or use check-arm64/check-full for packaging validation." >> "$GITHUB_STEP_SUMMARY"
+                exit 1
+              fi
+              ;;
+            *) echo "::error::Unsupported build mode"; exit 1 ;;
+          esac
+
       - name: Checkout source
         uses: actions/checkout@v4
         with:
@@ -51,6 +82,10 @@ jobs:
           javac -d "$RUNNER_TEMP/glass-tests" TMessagesProj/src/main/java/uz/unnarsx/cherrygram/glass/GlassFrameGate.java .github/ci/GlassFrameGateTest.java
           java -cp "$RUNNER_TEMP/glass-tests" uz.unnarsx.cherrygram.glass.GlassFrameGateTest
 
+      - name: Test build infrastructure helpers
+        shell: bash
+        run: bash .github/ci/test-run-gradle.sh
+
       - name: Prepare release or compile-check configuration
         id: config
         env:
@@ -64,21 +99,20 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          missing=0
-          if [[ "$BUILD_MODE" == fast ]]; then
-            missing=1
-          else
-            for name in EXTRA KEYSTORE GOOGLE_SERVICES CHERRYGRAM_STORE_PASSWORD CHERRYGRAM_KEY_ALIAS CHERRYGRAM_KEY_PASSWORD; do
-              if [[ -z "${!name}" ]]; then
-                echo "::notice::Missing release configuration: $name"
-                missing=1
-              fi
-            done
-          fi
-          if [[ "$missing" == 0 ]]; then
+          if [[ "$BUILD_MODE" == arm64 || "$BUILD_MODE" == full ]]; then
             printf '%s' "$EXTRA" | base64 --decode > TMessagesProj/src/main/java/uz/unnarsx/cherrygram/Extra.kt
             printf '%s' "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/cherrygram.jks"
             printf '%s' "$GOOGLE_SERVICES" | base64 --decode > "$RUNNER_TEMP/google-services.json"
+            if [[ ! -s TMessagesProj/src/main/java/uz/unnarsx/cherrygram/Extra.kt ]] || cmp -s .github/ci/Extra.compile.kt TMessagesProj/src/main/java/uz/unnarsx/cherrygram/Extra.kt; then
+              echo "::error::Extra.kt must contain real, compatible application configuration, not the CI template."
+              exit 1
+            fi
+            # Prove the alias has a usable private key and both passwords work without printing key data.
+            if ! keytool -certreq -keystore "$RUNNER_TEMP/cherrygram.jks" -storepass:env CHERRYGRAM_STORE_PASSWORD -keypass:env CHERRYGRAM_KEY_PASSWORD -alias "$CHERRYGRAM_KEY_ALIAS" -file "$RUNNER_TEMP/orchard-key-check.csr" >/dev/null 2>&1; then
+              echo "::error::Signing keystore, alias or passwords are invalid."
+              exit 1
+            fi
+            rm -f "$RUNNER_TEMP/orchard-key-check.csr"
             echo "release=true" >> "$GITHUB_OUTPUT"
             echo "## Release build with supplied configuration" >> "$GITHUB_STEP_SUMMARY"
           else
@@ -138,8 +172,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          cache-read-only: false
-          cache-disabled: ${{ steps.config.outputs.release == 'true' }}
+          # Public validation can warm caches. Release restores public cache only, never saves private state.
+          cache-read-only: ${{ steps.config.outputs.release == 'true' }}
+          cache-cleanup: on-success
 
       - name: Resolve build version
         env:
@@ -160,6 +195,15 @@ jobs:
           fi
           echo "ORCHARD_VERSION_CODE=$version" >> "$GITHUB_ENV"
 
+      - name: Resolve standalone runtime dependencies (preflight)
+        if: env.BUILD_MODE != 'fast'
+        shell: bash
+        run: |
+          set -euo pipefail
+          abi_args=()
+          [[ "$BUILD_MODE" != arm64 && "$BUILD_MODE" != check-arm64 ]] || abi_args+=(-PORCHARD_ARM64_ONLY=true)
+          bash .github/ci/run-gradle.sh bash ./gradlew --daemon --no-parallel --max-workers=1 --no-build-cache --no-configuration-cache --console=plain -I .github/ci/runtime-preflight.gradle :TMessagesProj_AppStandalone:orchardResolveRuntime -PAPP_PACKAGE="$CHERRYGRAM_PACKAGE" -PAPP_VERSION_CODE="$ORCHARD_VERSION_CODE" "${abi_args[@]}" --stacktrace
+
       - name: Compile Kotlin and Java (fast validation)
         env:
           RELEASE_BUILD: ${{ steps.config.outputs.release }}
@@ -169,10 +213,10 @@ jobs:
           cache_flag=--build-cache
           [[ "$RELEASE_BUILD" != true ]] || cache_flag=--no-build-cache
           abi_args=()
-          [[ "$BUILD_MODE" != arm64 ]] || abi_args+=(-PORCHARD_ARM64_ONLY=true)
-          bash .github/ci/run-gradle.sh bash ./gradlew --daemon --parallel --max-workers=2 "$cache_flag" --console=plain :TMessagesProj:compileStandaloneKotlin :TMessagesProj:compileStandaloneJavaWithJavac -PAPP_PACKAGE="$CHERRYGRAM_PACKAGE" -PAPP_VERSION_CODE="$ORCHARD_VERSION_CODE" "${abi_args[@]}" --stacktrace
+          [[ "$BUILD_MODE" != arm64 && "$BUILD_MODE" != check-arm64 ]] || abi_args+=(-PORCHARD_ARM64_ONLY=true)
+          bash .github/ci/run-gradle.sh bash ./gradlew --daemon --parallel --max-workers=2 "$cache_flag" --no-configuration-cache --console=plain :TMessagesProj:compileStandaloneKotlin :TMessagesProj:compileStandaloneJavaWithJavac -PAPP_PACKAGE="$CHERRYGRAM_PACKAGE" -PAPP_VERSION_CODE="$ORCHARD_VERSION_CODE" "${abi_args[@]}" --stacktrace
 
-      - name: Assemble standalone release APKs
+      - name: Assemble standalone APKs
         if: env.BUILD_MODE != 'fast'
         env:
           RELEASE_BUILD: ${{ steps.config.outputs.release }}
@@ -182,8 +226,8 @@ jobs:
           cache_flag=--build-cache
           [[ "$RELEASE_BUILD" != true ]] || cache_flag=--no-build-cache
           abi_args=()
-          [[ "$BUILD_MODE" != arm64 ]] || abi_args+=(-PORCHARD_ARM64_ONLY=true)
-          bash .github/ci/run-gradle.sh bash ./gradlew --daemon --parallel --max-workers=2 "$cache_flag" --console=plain :TMessagesProj_AppStandalone:assembleAfatStandalone -PAPP_PACKAGE="$CHERRYGRAM_PACKAGE" -PAPP_VERSION_CODE="$ORCHARD_VERSION_CODE" "${abi_args[@]}" -x :TMessagesProj_AppStandalone:sendApk --stacktrace
+          [[ "$BUILD_MODE" != arm64 && "$BUILD_MODE" != check-arm64 ]] || abi_args+=(-PORCHARD_ARM64_ONLY=true)
+          bash .github/ci/run-gradle.sh bash ./gradlew --daemon --parallel --max-workers=2 "$cache_flag" --no-configuration-cache --console=plain :TMessagesProj_AppStandalone:assembleAfatStandalone -PAPP_PACKAGE="$CHERRYGRAM_PACKAGE" -PAPP_VERSION_CODE="$ORCHARD_VERSION_CODE" "${abi_args[@]}" -x :TMessagesProj_AppStandalone:sendApk --stacktrace
 
       - name: Verify package and signing
         if: env.BUILD_MODE != 'fast'
@@ -199,6 +243,7 @@ jobs:
             cp "$apk" dist/
           done < <(find TMessagesProj_AppStandalone/build/outputs/apk -type f -name '*.apk' -print0)
           compgen -G 'dist/*.apk' > /dev/null
+          python3 .github/ci/verify-apk-abis.py "$BUILD_MODE" dist/*.apk
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
 
       - name: Upload APKs
@@ -220,8 +265,22 @@ jobs:
             echo "Compilation and APK package verification succeeded. No APK published because release configuration was not supplied." >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      - name: Report signed release success
+        if: success() && steps.config.outputs.release == 'true'
+        shell: bash
+        run: |
+          echo "## Signed Messenger APK published ($BUILD_MODE)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Package, APK signature and native ABI checks passed. Device testing is still required." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Report failed build
+        if: failure()
+        shell: bash
+        run: |
+          echo "## Build failed ($BUILD_MODE)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Inspect the first failed step. Dependency preflight errors are separate from compiler, native assembly, signing and upload errors." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Remove temporary private configuration
         if: always()
         shell: bash
         run: |
-          rm -f "$RUNNER_TEMP/cherrygram.jks" "$RUNNER_TEMP/google-services.json" TMessagesProj/src/main/java/uz/unnarsx/cherrygram/Extra.kt secrets_for_ci.env TMessagesProj/google-services.json TMessagesProj/src/google-services.json TMessagesProj_AppStandalone/google-services.json
+          rm -f "$RUNNER_TEMP/cherrygram.jks" "$RUNNER_TEMP/orchard-key-check.csr" "$RUNNER_TEMP/google-services.json" TMessagesProj/src/main/java/uz/unnarsx/cherrygram/Extra.kt secrets_for_ci.env TMessagesProj/google-services.json TMessagesProj/src/google-services.json TMessagesProj_AppStandalone/google-services.json

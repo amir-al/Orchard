@@ -1,6 +1,6 @@
 # Building the fork
 
-The workflow **Build Orchard Messenger APKs** runs fast managed-source validation on every push to `local-features`. To request APK assembly, open Actions → Build Orchard Messenger APKs → Run workflow, choose branch `orchard-glass` and mode `arm64` or `full`. The experimental branch uses the independent application ID `io.github.amir_al.orchard` and uses the upstream SDK 36, NDK 27.2.12479018, CMake 3.22.1, Gradle 9.9.2 and Java 17. Its outputs are arm64-v8a, armeabi-v7a and universal APKs (as emitted by Gradle), plus SHA-256 checksums.
+The workflow **Build Orchard Messenger APKs** runs fast managed-source validation on ordinary pushes to `local-features` and `orchard-glass`. To request APK assembly, open Actions → Build Orchard Messenger APKs → Run workflow, choose branch `orchard-glass` and mode `arm64` or `full`. The experimental branch uses the independent application ID `io.github.amir_al.orchard` and uses the upstream SDK 36, NDK 27.2.12479018, CMake 3.22.1, Gradle 9.9.2 and Java 17. Its outputs are arm64-v8a, armeabi-v7a and universal APKs (as emitted by Gradle), plus SHA-256 checksums.
 
 ## Private configuration
 
@@ -27,7 +27,7 @@ If running a manual workflow from the Actions page, note GitHub requires workflo
 
 ## Automatic compile check
 
-When the release secrets are missing, Actions now uses a CI-only copy of the upstream reproducible-build template, with additional declarations required by the current public source, and a disposable key. In fast mode this checks managed-source compilation only; in ARM64 or full mode it also checks APK packaging. Neither placeholder mode uploads an APK. It is not a usable app configuration. A real release still needs a complete, compatible Extra.kt and your permanent signing key. Never reuse the disposable CI key. The public source also contains private-configuration-dependent account checks; the CI template is not an audited replacement for that configuration.
+In `fast`, `check-arm64` and `check-full` modes, Actions uses a CI-only copy of the upstream reproducible-build template and a disposable key. These modes never upload a Messenger APK. Signed `arm64` and `full` builds fail immediately if any release secret is missing, rather than silently falling back to placeholder validation. It is not a usable app configuration. A real release still needs a complete, compatible Extra.kt and your permanent signing key. Never reuse the disposable CI key. The public source also contains private-configuration-dependent account checks; the CI template is not an audited replacement for that configuration.
 
 ## Creating your own signing key
 
@@ -52,15 +52,15 @@ The published reproducible source at upstream commit `8782f154836876fad2950ad4a8
 
 | Mode | Trigger | Scope |
 |---|---|---|
-| fast | Every push; optional manual run | Kotlin/Java compilation; no explicit native assembly, APK verification or upload |
-| arm64 | Manual | Managed compilation, then only arm64-v8a standalone APK |
-| full | Manual | Managed compilation, then normal arm64-v8a, armeabi-v7a and universal APK outputs |
+| fast | Ordinary pushes; manual | Kotlin/Java compilation; no packaging |
+| check-arm64 | Manual; `[check-apk]` push to orchard-glass | Runtime dependency preflight, ARM64 assembly and verification; no upload |
+| check-full | Manual | Preflight, multi-ABI assembly and verification; no upload |
+| arm64 | Manual; `[apk]` push to orchard-glass | Signed ARM64 APK; all six secrets required |
+| full | Manual | Signed multi-ABI APKs; all six secrets required |
 
-Both APK modes require complete release configuration for artifact upload; without it they validate packaging only. Fast checks always use synthetic configuration even when release secrets are present. Full release builds retain the original signing and package checks.
+The APK modes first resolve the standalone runtime graph and download external artifacts with a single Gradle worker, before compilation and native assembly. This preflight does not replace full assembly. The retry helper handles HTTP 429/502/503/504 with five attempts, exponential backoff and jitter; ordinary compilation errors fail immediately. Tests for the retry helper run without real network requests or sleeps. No repository mirrors or dependency versions are changed.
 
-CI reuses a Gradle daemon across invocations, enables build and dependency caching for public placeholder validation, skips already installed SDK packages, and only installs additional native tools for APK modes. The retry helper retries HTTP 429 dependency failures at most twice; genuine compilation failures stop immediately. The fast mode holds the version code at its base value to avoid unnecessary cache invalidation; Git commit and build-date metadata can still invalidate tasks. Full builds may remain expensive. Actual speed and the task graph must be measured in CI, not inferred from the workflow alone.
-
-A green fast check does not imply a usable APK or runtime feature correctness. Use ARM64 for quicker real-device testing on compatible devices; use full for the final multi-ABI release. The other ABI remains supported.
+Public validation writes Gradle caches; signed release builds restore only, disable task-output caching and configuration caching, and never write private build state to shared caches. Native ABI, signature and package verification precede publication; ARM64 mode requires exactly one arm64-v8a APK, and full mode checks both splits and the universal APK. A successful packaging check is not a distributable APK. Only successful signed builds publish an artifact. Runtime device testing remains necessary.
 
 ## Java compatibility follow-up
 
@@ -70,6 +70,6 @@ The public upstream snapshot also lacks the reaction-glass and profile-effects c
 
 The `orchard-glass` branch uses `io.github.amir_al.orchard`. Source namespaces and launcher alias class names inherited from Cherrygram are intentionally retained for compatibility and attribution. Contacts account type, MIME types and authenticator target package use the new ID. Upstream main verified at 1e1d11303c954ef614f47fcc3fc78d92d5e438d8 (zero commits behind before this patch); reproducible compatibility source 8782f154836876fad2950ad4a818b2cfde5fad56. The `local-features` baseline is unchanged.
 
-A push to orchard-glass with [apk] in the commit message requests ARM64 assembly; future ordinary pushes remain fast checks. Release artifact publication still requires all six release secrets including Firebase registered for the new package. No official or fake Telegram credentials are used for an installable messaging release.
+A push to orchard-glass with [check-apk] in the commit message requests credential-free ARM64 packaging validation; [apk] requests signed ARM64 assembly. Ordinary pushes remain fast checks. Release artifact publication still requires all six release secrets including Firebase registered for the new package. No official or fake Telegram credentials are used for an installable messaging release.
 
 The independent workflow **Orchard Glass Lab (offline APK)** packages the exact same legacy renderer, shader and capture-interface sources as the experimental branch into a tiny standalone Android 10+ activity, with no network permission, no Telegram credentials and no native Telegram libraries. Its package is `io.github.amir_al.orchard.glasslab`; it is not the messenger and does not replace it. The CI-generated disposable signing key is suitable only for this offline lab; uninstall the previous lab if a later build has a different signature. It cannot be used to sign a real Orchard release. Download the artifact ZIP, extract the APK and install it. This is a hardware test vehicle, not proof of actual chat rendering performance.

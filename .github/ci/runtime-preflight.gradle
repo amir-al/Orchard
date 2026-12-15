@@ -1,0 +1,28 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.UnresolvedDependencyResult
+
+// CI-only; resolves metadata and external artifacts, not project outputs or native tasks.
+gradle.beforeProject { p ->
+    if (p.path == ':TMessagesProj_AppStandalone') {
+        p.tasks.register('orchardResolveRuntime') {
+            group = 'verification'
+            description = 'Resolve standalone runtime graph and external artifacts before assembly'
+            doLast {
+                def runtime = p.configurations.getByName('afatStandaloneRuntimeClasspath')
+                def failures = runtime.incoming.resolutionResult.allDependencies.findAll {
+                    it instanceof UnresolvedDependencyResult
+                }
+                if (!failures.isEmpty()) {
+                    failures.each { failure ->
+                        logger.error("Unresolved runtime dependency: ${failure.attempted}: ${failure.failure.message}")
+                    }
+                    throw new GradleException('Standalone runtime graph resolution failed', failures.first().failure)
+                }
+                def external = runtime.incoming.artifactView {
+                    componentFilter { it instanceof ModuleComponentIdentifier }
+                }.files.files
+                logger.lifecycle("Orchard runtime dependency preflight resolved ${external.size()} external artifacts.")
+            }
+        }
+    }
+}
