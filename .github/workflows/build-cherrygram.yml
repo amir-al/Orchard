@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Source check, packaging check (no APK upload), or signed release APK'
+        description: 'Source check, packaging check, offline test APK, or signed release APK'
         type: choice
-        options: [fast, check-arm64, check-full, arm64, full]
+        options: [fast, check-arm64, check-full, offline-arm64, arm64, full]
         default: fast
       version_code:
         description: 'Optional base APP_VERSION_CODE (APK version code is ten times this)'
@@ -29,23 +29,26 @@ jobs:
     timeout-minutes: 180
     env:
       CHERRYGRAM_PACKAGE: io.github.amiral.orchard
-      BUILD_MODE: ${{ inputs.mode || (github.ref == 'refs/heads/orchard-glass' && contains(github.event.head_commit.message, '[apk]') && 'arm64' || github.ref == 'refs/heads/orchard-glass' && contains(github.event.head_commit.message, '[check-apk]') && 'check-arm64' || 'fast') }}
+      BUILD_MODE: ${{ inputs.mode || (github.ref == 'refs/heads/orchard-glass' && contains(github.event.head_commit.message, '[offline-apk]') && 'offline-arm64' || github.ref == 'refs/heads/orchard-glass' && contains(github.event.head_commit.message, '[apk]') && 'arm64' || github.ref == 'refs/heads/orchard-glass' && contains(github.event.head_commit.message, '[check-apk]') && 'check-arm64' || 'fast') }}
     steps:
       - name: Validate requested build and release configuration
         env:
-          ORCHARD_TELEGRAM_API_ID: ${{ secrets.ORCHARD_TELEGRAM_API_ID }}
-          ORCHARD_TELEGRAM_API_HASH: ${{ secrets.ORCHARD_TELEGRAM_API_HASH }}
-          CHERRYGRAM_KEYSTORE_BASE64: ${{ secrets.CHERRYGRAM_KEYSTORE_BASE64 }}
-          CHERRYGRAM_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.CHERRYGRAM_GOOGLE_SERVICES_JSON_BASE64 }}
-          CHERRYGRAM_STORE_PASSWORD: ${{ secrets.CHERRYGRAM_STORE_PASSWORD }}
-          CHERRYGRAM_KEY_ALIAS: ${{ secrets.CHERRYGRAM_KEY_ALIAS }}
-          CHERRYGRAM_KEY_PASSWORD: ${{ secrets.CHERRYGRAM_KEY_PASSWORD }}
+          ORCHARD_TELEGRAM_API_ID: ${{ (env.BUILD_MODE == 'arm64' || env.BUILD_MODE == 'full') && secrets.ORCHARD_TELEGRAM_API_ID || '' }}
+          ORCHARD_TELEGRAM_API_HASH: ${{ (env.BUILD_MODE == 'arm64' || env.BUILD_MODE == 'full') && secrets.ORCHARD_TELEGRAM_API_HASH || '' }}
+          CHERRYGRAM_KEYSTORE_BASE64: ${{ (env.BUILD_MODE == 'arm64' || env.BUILD_MODE == 'full') && secrets.CHERRYGRAM_KEYSTORE_BASE64 || '' }}
+          CHERRYGRAM_GOOGLE_SERVICES_JSON_BASE64: ${{ (env.BUILD_MODE == 'arm64' || env.BUILD_MODE == 'full') && secrets.CHERRYGRAM_GOOGLE_SERVICES_JSON_BASE64 || '' }}
+          CHERRYGRAM_STORE_PASSWORD: ${{ (env.BUILD_MODE == 'arm64' || env.BUILD_MODE == 'full') && secrets.CHERRYGRAM_STORE_PASSWORD || '' }}
+          CHERRYGRAM_KEY_ALIAS: ${{ (env.BUILD_MODE == 'arm64' || env.BUILD_MODE == 'full') && secrets.CHERRYGRAM_KEY_ALIAS || '' }}
+          CHERRYGRAM_KEY_PASSWORD: ${{ (env.BUILD_MODE == 'arm64' || env.BUILD_MODE == 'full') && secrets.CHERRYGRAM_KEY_PASSWORD || '' }}
         shell: bash
         run: |
           set -euo pipefail
           case "$BUILD_MODE" in
             fast|check-arm64|check-full)
               echo "## Validation only: $BUILD_MODE (no Messenger APK upload)" >> "$GITHUB_STEP_SUMMARY"
+              ;;
+            offline-arm64)
+              echo "## Offline native UI fixture: no Telegram credentials and no network permissions" >> "$GITHUB_STEP_SUMMARY"
               ;;
             arm64|full)
               missing=0
@@ -88,17 +91,18 @@ jobs:
         run: |
           bash .github/ci/test-run-gradle.sh
           python3 .github/ci/test-generate-orchard-credentials.py
+          python3 .github/ci/test-verify-offline-manifest.py
 
       - name: Prepare release or compile-check configuration
         id: config
         env:
-          ORCHARD_TELEGRAM_API_ID: ${{ secrets.ORCHARD_TELEGRAM_API_ID }}
-          ORCHARD_TELEGRAM_API_HASH: ${{ secrets.ORCHARD_TELEGRAM_API_HASH }}
-          KEYSTORE: ${{ secrets.CHERRYGRAM_KEYSTORE_BASE64 }}
-          GOOGLE_SERVICES: ${{ secrets.CHERRYGRAM_GOOGLE_SERVICES_JSON_BASE64 }}
-          CHERRYGRAM_STORE_PASSWORD: ${{ secrets.CHERRYGRAM_STORE_PASSWORD }}
-          CHERRYGRAM_KEY_ALIAS: ${{ secrets.CHERRYGRAM_KEY_ALIAS }}
-          CHERRYGRAM_KEY_PASSWORD: ${{ secrets.CHERRYGRAM_KEY_PASSWORD }}
+          ORCHARD_TELEGRAM_API_ID: ${{ (env.BUILD_MODE == 'arm64' || env.BUILD_MODE == 'full') && secrets.ORCHARD_TELEGRAM_API_ID || '' }}
+          ORCHARD_TELEGRAM_API_HASH: ${{ (env.BUILD_MODE == 'arm64' || env.BUILD_MODE == 'full') && secrets.ORCHARD_TELEGRAM_API_HASH || '' }}
+          KEYSTORE: ${{ (env.BUILD_MODE == 'arm64' || env.BUILD_MODE == 'full') && secrets.CHERRYGRAM_KEYSTORE_BASE64 || '' }}
+          GOOGLE_SERVICES: ${{ (env.BUILD_MODE == 'arm64' || env.BUILD_MODE == 'full') && secrets.CHERRYGRAM_GOOGLE_SERVICES_JSON_BASE64 || '' }}
+          CHERRYGRAM_STORE_PASSWORD: ${{ (env.BUILD_MODE == 'arm64' || env.BUILD_MODE == 'full') && secrets.CHERRYGRAM_STORE_PASSWORD || '' }}
+          CHERRYGRAM_KEY_ALIAS: ${{ (env.BUILD_MODE == 'arm64' || env.BUILD_MODE == 'full') && secrets.CHERRYGRAM_KEY_ALIAS || '' }}
+          CHERRYGRAM_KEY_PASSWORD: ${{ (env.BUILD_MODE == 'arm64' || env.BUILD_MODE == 'full') && secrets.CHERRYGRAM_KEY_PASSWORD || '' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -122,7 +126,11 @@ jobs:
             keytool -genkeypair -keystore "$RUNNER_TEMP/cherrygram.jks" -storetype PKCS12 -storepass "$CHERRYGRAM_STORE_PASSWORD" -keypass "$CHERRYGRAM_KEY_PASSWORD" -alias "$CHERRYGRAM_KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 2 -dname "CN=CI compile check"
             echo "release=false" >> "$GITHUB_OUTPUT"
             echo "## Non-release validation ($BUILD_MODE)" >> "$GITHUB_STEP_SUMMARY"
-            echo "The build uses temporary signing and placeholder application configuration. No installable APK will be published." >> "$GITHUB_STEP_SUMMARY"
+            if [[ "$BUILD_MODE" == offline-arm64 ]]; then
+              echo "Only a separately packaged, permission-free offline fixture may be published." >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "The build uses temporary signing and placeholder application configuration. No installable APK will be published." >> "$GITHUB_STEP_SUMMARY"
+            fi
           fi
           # Derive the SMS Retriever app hash from the same certificate used to sign the APK.
           keytool -exportcert -keystore "$RUNNER_TEMP/cherrygram.jks" -storepass:env CHERRYGRAM_STORE_PASSWORD -alias "$CHERRYGRAM_KEY_ALIAS" -file "$RUNNER_TEMP/orchard-signing-cert.der" >/dev/null 2>&1
@@ -203,7 +211,8 @@ jobs:
         run: |
           set -euo pipefail
           abi_args=()
-          [[ "$BUILD_MODE" != arm64 && "$BUILD_MODE" != check-arm64 ]] || abi_args+=(-PORCHARD_ARM64_ONLY=true)
+          [[ "$BUILD_MODE" != arm64 && "$BUILD_MODE" != check-arm64 && "$BUILD_MODE" != offline-arm64 ]] || abi_args+=(-PORCHARD_ARM64_ONLY=true)
+          [[ "$BUILD_MODE" != offline-arm64 ]] || abi_args+=(-PORCHARD_OFFLINE=true)
           bash .github/ci/run-gradle.sh bash ./gradlew --daemon --no-parallel --max-workers=1 --no-build-cache --no-configuration-cache --console=plain -I .github/ci/runtime-preflight.gradle :TMessagesProj_AppStandalone:orchardResolveRuntime -PAPP_PACKAGE="$CHERRYGRAM_PACKAGE" -PAPP_VERSION_CODE="$ORCHARD_VERSION_CODE" "${abi_args[@]}" --stacktrace
 
       - name: Compile Kotlin and Java (fast validation)
@@ -215,7 +224,8 @@ jobs:
           cache_flag=--build-cache
           [[ "$RELEASE_BUILD" != true ]] || cache_flag=--no-build-cache
           abi_args=()
-          [[ "$BUILD_MODE" != arm64 && "$BUILD_MODE" != check-arm64 ]] || abi_args+=(-PORCHARD_ARM64_ONLY=true)
+          [[ "$BUILD_MODE" != arm64 && "$BUILD_MODE" != check-arm64 && "$BUILD_MODE" != offline-arm64 ]] || abi_args+=(-PORCHARD_ARM64_ONLY=true)
+          [[ "$BUILD_MODE" != offline-arm64 ]] || abi_args+=(-PORCHARD_OFFLINE=true)
           bash .github/ci/run-gradle.sh bash ./gradlew --daemon --parallel --max-workers=2 "$cache_flag" --no-configuration-cache --console=plain :TMessagesProj:compileStandaloneKotlin :TMessagesProj:compileStandaloneJavaWithJavac -PAPP_PACKAGE="$CHERRYGRAM_PACKAGE" -PAPP_VERSION_CODE="$ORCHARD_VERSION_CODE" "${abi_args[@]}" --stacktrace
 
       - name: Assemble standalone APKs
@@ -228,7 +238,8 @@ jobs:
           cache_flag=--build-cache
           [[ "$RELEASE_BUILD" != true ]] || cache_flag=--no-build-cache
           abi_args=()
-          [[ "$BUILD_MODE" != arm64 && "$BUILD_MODE" != check-arm64 ]] || abi_args+=(-PORCHARD_ARM64_ONLY=true)
+          [[ "$BUILD_MODE" != arm64 && "$BUILD_MODE" != check-arm64 && "$BUILD_MODE" != offline-arm64 ]] || abi_args+=(-PORCHARD_ARM64_ONLY=true)
+          [[ "$BUILD_MODE" != offline-arm64 ]] || abi_args+=(-PORCHARD_OFFLINE=true)
           bash .github/ci/run-gradle.sh bash ./gradlew --daemon --parallel --max-workers=2 "$cache_flag" --no-configuration-cache --console=plain :TMessagesProj_AppStandalone:assembleAfatStandalone -PAPP_PACKAGE="$CHERRYGRAM_PACKAGE" -PAPP_VERSION_CODE="$ORCHARD_VERSION_CODE" "${abi_args[@]}" -x :TMessagesProj_AppStandalone:sendApk --stacktrace
 
       - name: Verify package and signing
@@ -238,10 +249,17 @@ jobs:
           set -euo pipefail
           tools="$ANDROID_HOME/build-tools/36.0.0"
           mkdir -p dist
+          expected_package="$CHERRYGRAM_PACKAGE"
+          [[ "$BUILD_MODE" != offline-arm64 ]] || expected_package="$CHERRYGRAM_PACKAGE.offline"
           while IFS= read -r -d '' apk; do
             "$tools/apksigner" verify --print-certs "$apk"
             "$tools/aapt" dump badging "$apk" | sed -n '1p' > "$RUNNER_TEMP/apk-package.txt"
-            grep -q "name='$CHERRYGRAM_PACKAGE'" "$RUNNER_TEMP/apk-package.txt"
+            grep -q "name='$expected_package'" "$RUNNER_TEMP/apk-package.txt"
+            if [[ "$BUILD_MODE" == offline-arm64 ]]; then
+              "$tools/aapt" dump permissions "$apk" > "$RUNNER_TEMP/offline-permissions.txt"
+              "$tools/aapt" dump xmltree "$apk" AndroidManifest.xml > "$RUNNER_TEMP/offline-manifest.txt"
+              python3 .github/ci/verify-offline-manifest.py "$RUNNER_TEMP/offline-permissions.txt" "$RUNNER_TEMP/offline-manifest.txt"
+            fi
             cp "$apk" dist/
           done < <(find TMessagesProj_AppStandalone/build/outputs/apk -type f -name '*.apk' -print0)
           compgen -G 'dist/*.apk' > /dev/null
@@ -257,12 +275,23 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Upload isolated offline ARM64 APK
+        if: success() && env.BUILD_MODE == 'offline-arm64' && steps.config.outputs.release == 'false'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Orchard-Offline-ARM64-${{ github.run_number }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Report validation result
         if: success() && steps.config.outputs.release == 'false'
         shell: bash
         run: |
           if [[ "$BUILD_MODE" == fast ]]; then
             echo "Kotlin/Java validation succeeded. Full native assembly, APK verification and runtime tests were not performed." >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$BUILD_MODE" == offline-arm64 ]]; then
+            echo "Offline fixture APK uploaded after package, native ABI, signature and permission checks. Runtime testing is still required." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "Compilation and APK package verification succeeded. No APK published because release configuration was not supplied." >> "$GITHUB_STEP_SUMMARY"
           fi

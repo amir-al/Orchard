@@ -1,0 +1,2 @@
+-keep class uz.unnarsx.cherrygram.offline.OrchardOfflineActivity { *; }
+-keep class org.telegram.messenger.ApplicationLoaderImpl { *; }

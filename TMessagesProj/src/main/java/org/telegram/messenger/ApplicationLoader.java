@@ -201,7 +201,12 @@ public class ApplicationLoader extends Application {
         return null;
     }
 
+    public static boolean isOrchardOfflineDevelopment() {
+        return applicationContext != null && "io.github.amiral.orchard.offline".equals(applicationContext.getPackageName());
+    }
+
     public static void postInitApplication() {
+        if (isOrchardOfflineDevelopment()) return;
         if (applicationInited || applicationContext == null) {
             return;
         }
@@ -315,6 +320,18 @@ public class ApplicationLoader extends Application {
         }
 
         super.onCreate();
+
+        // Offline fixtures never start push, accounts, remote config, billing or foreground services.
+        if (isOrchardOfflineDevelopment()) {
+            applicationHandler = new Handler(applicationContext.getMainLooper());
+            AndroidUtilities.checkDisplaySize(applicationContext, null);
+            NativeLoader.initNativeLibs(applicationContext);
+            ConnectionsManager.native_setJava(false);
+            SharedConfig.loadConfig();
+            UserConfig.getInstance(0).loadConfig();
+            LocaleController.getInstance();
+            return;
+        }
 
         // The widget engine's isolated process has no files, network or accounts: none of the client starts there.
         if (org.telegram.utils.twidget.WidgetEngineService.isEngineProcess()) {

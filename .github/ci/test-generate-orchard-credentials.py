@@ -17,6 +17,7 @@ class CredentialTests(unittest.TestCase):
 
     def test_validation_ignores_environment(self):
         self.assertEqual(g.credentials("check-arm64", self.env), (12345678, "0" * 32))
+        self.assertEqual(g.credentials("offline-arm64", self.env), (12345678, "0" * 32))
 
     def test_reject_invalid(self):
         for key, values in [

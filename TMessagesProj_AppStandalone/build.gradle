@@ -4,6 +4,11 @@ import io.github.valacuz.proguard.dictionary.DictionaryGeneratorPluginExtension
 import io.github.valacuz.proguard.dictionary.tasks.generate.GenerateProguardDictionaryTask
 import io.github.valacuz.proguard.dictionary.tasks.generate.strategy.ObfuscationStrategy
 import com.android.build.api.variant.FilterConfiguration
+import com.android.build.api.artifact.SingleArtifact
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.OutputFile
+import org.gradle.api.tasks.TaskAction
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 import java.nio.file.Files
@@ -58,11 +63,61 @@ kotlin {
     }
 }
 
+def orchardOffline = project.findProperty('ORCHARD_OFFLINE') == 'true'
+if (orchardOffline && project.findProperty('ORCHARD_ARM64_ONLY') != 'true') {
+    throw new GradleException('Offline fixture currently supports only ARM64')
+}
+
+// Replace the merged manifest rather than relying on a list of known upstream permissions.
+abstract class OrchardOfflineManifestTask extends DefaultTask {
+    @InputFile abstract RegularFileProperty getInputManifest()
+    @OutputFile abstract RegularFileProperty getOutputManifest()
+
+    @TaskAction
+    void stripManifest() {
+        def factory = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+        factory.setNamespaceAware(true)
+        factory.setFeature('http://apache.org/xml/features/disallow-doctype-decl', true)
+        def doc = factory.newDocumentBuilder().parse(inputManifest.get().asFile)
+        def root = doc.documentElement
+        def ns = 'http://schemas.android.com/apk/res/android'
+        if (root.getAttribute('package') != 'io.github.amiral.orchard.offline') {
+            throw new GradleException('Refusing to transform a non-offline package manifest')
+        }
+        // Keep only SDK compatibility and version/package metadata.
+        def children = []
+        for (def n = root.firstChild; n != null; n = n.nextSibling) children.add(n)
+        children.each { n -> if (n.nodeName != 'uses-sdk') root.removeChild(n) }
+        root.removeAttributeNS(ns, 'sharedUserId')
+        root.removeAttributeNS(ns, 'sharedUserLabel')
+        def app = doc.createElement('application')
+        [name:'org.telegram.messenger.ApplicationLoaderImpl', label:'Orchard Offline',
+         icon:'@drawable/orchard_icon', theme:'@android:style/Theme.Material.Light.NoActionBar',
+         allowBackup:'false', hardwareAccelerated:'true', largeHeap:'true',
+         usesCleartextTraffic:'false'].each { k,v -> app.setAttributeNS(ns,'android:'+k,v) }
+        def activity = doc.createElement('activity')
+        [name:'uz.unnarsx.cherrygram.offline.OrchardOfflineActivity', exported:'true',
+         windowSoftInputMode:'adjustResize'].each { k,v -> activity.setAttributeNS(ns,'android:'+k,v) }
+        def filter = doc.createElement('intent-filter')
+        def action = doc.createElement('action')
+        action.setAttributeNS(ns,'android:name','android.intent.action.MAIN')
+        def category = doc.createElement('category')
+        category.setAttributeNS(ns,'android:name','android.intent.category.LAUNCHER')
+        filter.appendChild(action); filter.appendChild(category)
+        activity.appendChild(filter); app.appendChild(activity); root.appendChild(app)
+        def output = outputManifest.get().asFile
+        output.parentFile.mkdirs()
+        javax.xml.transform.TransformerFactory.newInstance().newTransformer().transform(
+            new javax.xml.transform.dom.DOMSource(doc),new javax.xml.transform.stream.StreamResult(output))
+    }
+}
+
 android {
     compileSdk 36
     buildToolsVersion '36.0.0'
 
-    defaultConfig.applicationId = APP_PACKAGE
+    defaultConfig.applicationId = orchardOffline ? APP_PACKAGE + '.offline' : APP_PACKAGE
+    if (orchardOffline) sourceSets.main.java.srcDir 'src/orchardOffline/java'
 
 
     lint {
@@ -123,6 +178,7 @@ android {
 //            applicationIdSuffix ".web"
             minifyEnabled true
             shrinkResources true
+            if (orchardOffline) proguardFiles 'orchard-offline-rules.pro'
             multiDexEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), '../TMessagesProj/proguard-rules.pro'
             ndk.debugSymbolLevel = 'NONE'
@@ -150,7 +206,7 @@ android {
     defaultConfig.versionCode = Integer.parseInt(APP_VERSION_CODE)
 
     defaultConfig {
-        minSdk 24
+        minSdk (orchardOffline ? 29 : 24)
         targetSdk 36
         versionName APP_VERSION_NAME
         ndkVersion "27.2.12479018"
@@ -418,9 +474,14 @@ telegramApp {
 
 androidComponents {
     onVariants(selector().all()) { variant ->
+        if (orchardOffline) {
+            def manifestTask = tasks.register("isolateOrchardOfflineManifest" + variant.name.capitalize(), OrchardOfflineManifestTask)
+            variant.artifacts.use(manifestTask).wiredWithFiles(
+                { it.inputManifest }, { it.outputManifest }).toTransform(SingleArtifact.MERGED_MANIFEST.INSTANCE)
+        }
         variant.outputs.each { output ->
             def abi = output.filters.find { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier ?: 'universal'
-            output.outputFileName.set("Orchard-Messenger-${APP_VERSION_NAME_CHERRY}-TG-${APP_VERSION_NAME}-${abi}.apk")
+            output.outputFileName.set(orchardOffline ? "Orchard-Offline-${APP_VERSION_NAME_CHERRY}-${abi}.apk" : "Orchard-Messenger-${APP_VERSION_NAME_CHERRY}-TG-${APP_VERSION_NAME}-${abi}.apk")
             output.versionCode.set(Integer.parseInt(APP_VERSION_CODE) * 10)
         }
     }

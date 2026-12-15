@@ -9,7 +9,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-VALIDATION_MODES = {"fast", "check-arm64", "check-full"}
+VALIDATION_MODES = {"fast", "check-arm64", "check-full", "offline-arm64"}
 RELEASE_MODES = {"arm64", "full"}
 PACKAGE = "io.github.amiral.orchard"
 

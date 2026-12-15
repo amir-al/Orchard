@@ -5,7 +5,7 @@ import zipfile
 from pathlib import Path
 
 mode, *apks = sys.argv[1:]
-if not apks or mode not in {"arm64", "full", "check-arm64", "check-full"}:
+if not apks or mode not in {"arm64", "full", "check-arm64", "check-full", "offline-arm64"}:
     raise SystemExit("Expected an APK packaging mode and at least one APK")
 actual = []
 for apk in apks:
