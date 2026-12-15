@@ -37,13 +37,7 @@ public final class OrchardLiveTabs {
     // Main-thread lease: no overlapping live HWUI/EGL sessions even across fragment recreation.
     private static OrchardLiveTabs owner;
     private static WeakReference<OrchardLiveTabs> waiting=new WeakReference<>(null);
-    private final ViewTreeObserver.OnPreDrawListener preDraw=()->{
-        if(texture!=null && (!eligible(page)||source.get()!=page)) {
-            texture.setAlpha(0f);
-            fallback.setOrchardLiveReplacement(false);
-        }
-        schedule(); return true;
-    };
+    private final ViewTreeObserver.OnPreDrawListener preDraw;
     private void releaseLease() {
         if(owner!=this)return;
         owner=null;
@@ -56,6 +50,13 @@ public final class OrchardLiveTabs {
                            BlurredBackgroundDrawable fallback,int inset,Source source) {
         this.root=root;this.wrapper=wrapper;this.tabs=tabs;this.fallback=fallback;this.inset=inset;this.source=source;
         material=OrchardGlassOptions.material(root.getContext());
+        preDraw=()->{
+            if(texture!=null && (!eligible(page)||this.source.get()!=page)) {
+                texture.setAlpha(0f);
+                this.fallback.setOrchardLiveReplacement(false);
+            }
+            schedule(); return true;
+        };
     }
     public void start() {
         active=true;
